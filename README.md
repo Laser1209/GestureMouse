@@ -1,5 +1,9 @@
 # GestureMouse 手势控制电脑
 
+<p align="center">
+  <img src="GM_LOGO.png" alt="GestureMouse Logo" width="220">
+</p>
+
 用安卓手机摄像头识别手势、通过 USB 远程控制电脑鼠标的开源方案。
 
 ## 定位
