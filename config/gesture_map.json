@@ -4,6 +4,9 @@
   "smoothing_alpha": 0.6,
   "dead_zone": 0.008,
   "rel_gain": 2.0,
+  "mirror_x": true,
+  "abs_gain": 1.8,
+  "point_hold_frames": 5,
   "gesture_map": {
     "Pointing_Up": { "action": "move", "enabled": true },
     "pinch": {

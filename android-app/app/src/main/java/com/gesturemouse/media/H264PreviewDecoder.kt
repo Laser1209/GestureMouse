@@ -31,12 +31,17 @@ class H264PreviewDecoder(
         if (!running) return
         val copy = ByteArray(data.size)
         System.arraycopy(data, 0, copy, 0, data.size)
-        queue.offer(Pair(copy, ptsUs))
+        // 队满时丢弃最旧帧、保留最新帧（滑动窗口），保证预览始终是最新画面而非堆积滞后。
+        val item = Pair(copy, ptsUs)
+        if (!queue.offer(item)) {
+            queue.poll()
+            queue.offer(item)
+        }
     }
 
     private fun loop() {
         while (running) {
-            val item = queue.poll(20, TimeUnit.MILLISECONDS)
+            val item = queue.poll(10, TimeUnit.MILLISECONDS)
             if (item != null) {
                 val idx = codec.dequeueInputBuffer(10000)
                 if (idx >= 0) {
@@ -48,12 +53,16 @@ class H264PreviewDecoder(
                     }
                 }
             }
-            val outInfo = MediaCodec.BufferInfo()
-            val outIdx = codec.dequeueOutputBuffer(outInfo, 0)
-            when {
-                outIdx >= 0 -> codec.releaseOutputBuffer(outIdx, true)
-                outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    Log.d("GestureMouse", "preview decoder format changed")
+            // 尽量把当前所有可用的输出帧都渲染掉，避免输出堆积
+            while (running) {
+                val outInfo = MediaCodec.BufferInfo()
+                val outIdx = codec.dequeueOutputBuffer(outInfo, 0)
+                when {
+                    outIdx >= 0 -> codec.releaseOutputBuffer(outIdx, true)
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        Log.d("GestureMouse", "preview decoder format changed")
+                    }
+                    else -> break
                 }
             }
         }

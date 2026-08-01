@@ -38,7 +38,13 @@ class GestureMapper:
         self._mode = cfg.get("mapping_mode", "absolute")
         self._gain = cfg.get("rel_gain", 2.0)
         self._dead = cfg.get("dead_zone", 0.008)
+        # 前摄原始帧与手机预览互为镜像：用户按预览/网格瞄准时，光标
+        # 也要用镜像后的坐标，否则方向相反。mirror_x=true 即映射前翻转 nx。
+        self._mirror_x = bool(cfg.get("mirror_x", False))
+        # absolute 模式灵敏度：>1 放大（手移动更小距离覆盖更广屏幕），以屏幕中心为基准。
+        self._abs_gain = cfg.get("abs_gain", 1.0)
         self._gmap = cfg["gesture_map"]
+        self._point_gap = 0
         self._state = self.IDLE
         self._state_ts = 0.0
         self._smooth = None
@@ -100,7 +106,15 @@ class GestureMapper:
             y = max(0.0, min(float(self._sh), y))
             self._last_nx, self._last_ny = nx, ny
             return (x, y)
-        return self._to_screen(nx, ny)
+        if self._mirror_x:
+            nx = 1.0 - nx
+        x, y = self._to_screen(nx, ny)
+        if self._abs_gain and self._abs_gain != 1.0:
+            x = self._sw / 2.0 + (x - self._sw / 2.0) * self._abs_gain
+            y = self._sh / 2.0 + (y - self._sh / 2.0) * self._abs_gain
+        x = max(0.0, min(float(self._sw), x))
+        y = max(0.0, min(float(self._sh), y))
+        return (x, y)
 
     def _confirmed(self, key, cond, frames):
         if cond:
@@ -141,6 +155,7 @@ class GestureMapper:
             if gesture == "Pointing_Up" and self._gmap["Pointing_Up"]["enabled"]:
                 self._state = self.POINTING
                 self._state_ts = now
+                self._point_gap = 0
             elif pinched and self._gmap["pinch"]["enabled"]:
                 self._state = self.PINCHING
                 self._state_ts = now
@@ -171,15 +186,20 @@ class GestureMapper:
 
         elif self._state == self.POINTING:
             if gesture != "Pointing_Up":
-                self._state = self.IDLE
-            elif pinched and self._gmap["pinch"]["enabled"]:
-                self._state = self.PINCHING
-                self._state_ts = now
-                self._pinch = True
-                actions.append(("click", self._gmap["pinch"]["button"]))
+                # 容错：允许连续若干帧丢失分类而不退出，避免识别抖动导致光标频繁停动
+                self._point_gap += 1
+                if self._point_gap >= self._gmap.get("point_hold_frames", 5):
+                    self._state = self.IDLE
             else:
-                actions.append(("move", cursor[0], cursor[1]))
-                out.cursor = cursor
+                self._point_gap = 0
+                if pinched and self._gmap["pinch"]["enabled"]:
+                    self._state = self.PINCHING
+                    self._state_ts = now
+                    self._pinch = True
+                    actions.append(("click", self._gmap["pinch"]["button"]))
+                else:
+                    actions.append(("move", cursor[0], cursor[1]))
+                    out.cursor = cursor
 
         elif self._state == self.PINCHING:
             if unpinched:

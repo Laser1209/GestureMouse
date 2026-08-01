@@ -77,16 +77,18 @@ class SkeletonOverlay(context: Context, attrs: AttributeSet?) : View(context, at
         val contentH = outH * scale
         val ox = (width - contentW) / 2f
         val oy = (height - contentH) / 2f
+        // 预览画面做了水平镜像，这里同步镜像关键点（x -> 1-x），网格才能与画面重叠
+        val mx = { x: Float -> 1f - x }
 
         for ((a, b) in HAND_CONNECTIONS) {
-            val x1 = ox + xs[a] * contentW
+            val x1 = ox + mx(xs[a]) * contentW
             val y1 = oy + ys[a] * contentH
-            val x2 = ox + xs[b] * contentW
+            val x2 = ox + mx(xs[b]) * contentW
             val y2 = oy + ys[b] * contentH
             canvas.drawLine(x1, y1, x2, y2, linePaint)
         }
         for (i in xs.indices) {
-            val x = ox + xs[i] * contentW
+            val x = ox + mx(xs[i]) * contentW
             val y = oy + ys[i] * contentH
             canvas.drawCircle(x, y, 10f, pointPaint)
         }

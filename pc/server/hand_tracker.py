@@ -16,7 +16,7 @@ class HandResult:
 
 
 class HandTracker:
-    def __init__(self, model_path, min_conf=0.6, num_hands=1):
+    def __init__(self, model_path, min_conf=0.4, num_hands=1):
         base = mp_tasks.BaseOptions(model_asset_path=model_path)
         opts = vision.GestureRecognizerOptions(
             base_options=base,
