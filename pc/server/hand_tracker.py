@@ -22,9 +22,9 @@ class HandTracker:
             base_options=base,
             running_mode=vision.RunningMode.VIDEO,
             num_hands=num_hands,
-            min_hand_detection_confidence=0.5,
-            min_hand_presence_confidence=0.5,
-            min_tracking_confidence=0.5,
+            min_hand_detection_confidence=0.4,
+            min_hand_presence_confidence=0.4,
+            min_tracking_confidence=0.4,
         )
         self._rec = vision.GestureRecognizer.create_from_options(opts)
         self._min_conf = min_conf

@@ -63,6 +63,20 @@ class MouseController:
         else:
             self._send_button("left", down=False)
 
+    def press(self, button="left"):
+        b = _Button.left if button == "left" else _Button.right
+        if self._mode == "pynput":
+            self._c.press(b)
+        else:
+            self._send_button(button, down=True)
+
+    def release(self, button="left"):
+        b = _Button.left if button == "left" else _Button.right
+        if self._mode == "pynput":
+            self._c.release(b)
+        else:
+            self._send_button(button, down=False)
+
     def scroll(self, dx, dy):
         if self._mode == "pynput":
             self._c.scroll(int(dx), int(dy))

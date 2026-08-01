@@ -1,5 +1,6 @@
-﻿---
-title: GestureMouse 鎵嬪娍鎺у埗鐢佃剳 鈥?瀹屾暣寮€鍙戣鍒?date: 2026-08-01
+---
+title: GestureMouse 手势控制电脑 — 完整开发计划
+date: 2026-08-01
 tags:
   - project
   - development-plan
@@ -8,55 +9,65 @@ status: approved
 version: 1.0
 ---
 
-# GestureMouse 鎵嬪娍鎺у埗鐢佃剳 鈥斺€?瀹屾暣寮€鍙戣鍒?
-## 0. 鍐崇瓥鎽樿
+# GestureMouse 手势控制电脑 —— 完整开发计划
 
-| 鍐崇瓥椤?| 缁撹 | 鐞嗙敱 |
+## 0. 决策摘要
+
+| 决策项 | 结论 | 理由 |
 |---|---|---|
-| 椤圭洰瀹氫綅 | **鎶€鏈彲琛屾€ф帰绱紙POC / 婕旂ず demo锛?* | 楠岃瘉"鎵嬫満鎽勫儚澶?+ 鍒嗗竷寮忔帹鐞?+ 妗岄潰鍙犲眰"鏂瑰悜鏄惁鎴愮珛 |
-| 杩愯鐜 | **绾湰鍦?* | 鍏ㄩ儴澶勭悊鍦ㄦ湰鏈哄畬鎴愶紝闆朵簯绔緷璧栵紝鏁版嵁涓嶅嚭璁惧 |
-| 鍟嗕笟妯″紡 | **闈炲晢涓氭帰绱?* | 涓嶆秹鍙婂晢鐢ㄦ巿鏉冭€冮噺锛孏PL 绫讳緷璧栨棤鍐茬獊 |
-| 寮€婧愯鍒?| **椤圭洰鏈綋寮€婧?*锛屽缓璁?MIT 鎴?Apache 2.0 | 涓庣幇鏈?GitHub 椤圭洰褰㈡垚宸紓鍖栵紝濉ˉ"鍒嗗竷寮忔墜鍔挎帶鍒?鐢熸€佺┖鐧?|
-| 鎺ㄧ悊浣嶇疆 | **PC 绔帹鐞?* | PC 鎬ц兘鍏呰锛孧ediaPipe Python 瀹樻柟 Task 鎴愮啛 |
-| 瑙嗛浼犺緭 | **ADB 鎺ㄦ祦**锛堣嚜鐮旂簿绠€鍗忚锛屽€熼壌 scrcpy 鍗忚鎬濊矾锛?| 鍏?Root銆佷笉鐙崰鎽勫儚澶撮€氶亾銆佸欢杩?5-10ms銆佹墜鏈轰粛鍙湰鍦伴瑙?Overlay |
-| 鎵嬮儴妯″瀷 | **MediaPipe Tasks Vision GestureRecognizer**锛圥C Python锛?| 瀹樻柟缁存姢銆?1 鍏抽敭鐐?+ 7 棰勫畾涔夋墜鍔裤€丄pache 2.0锛屼紭浜庤嚜璁ā鍨?|
-| 鎷栧熬娓叉煋 | **PyQt6 閫忔槑缃《绐楀彛**锛圦Painter锛?| 涓?PC Server 鍚屾爤锛屽紑鍙戝揩锛涘垎灞傜獥鍙?+ 榧犳爣閫忎紶婊¤冻鍙犲眰闇€姹?|
-| 榧犳爣娉ㄥ叆 | **pynput锛堝簳灞?SendInput锛?* | 鏃ュ父鍔炲叕/婕旂ず鏃犳娴嬮棶棰?|
-| 鑼冨洿鐣屽畾 | **MVP锛氬浐瀹?USB + ADB 鎺ㄦ祦鍗曢€氶亾** | WiFi 灞€鍩熺綉 / USB 鍏变韩缃戠粶 / 钃濈墮銆佽闊冲姪鎵嬨€佽嚜璁粌妯″瀷銆佸璁惧鏈疆鍏ㄩ儴涓嶅仛 |
+| 项目定位 | **技术可行性探索（POC / 演示 demo）** | 验证"手机摄像头 + 分布式推理 + 桌面叠层"方向是否成立 |
+| 运行环境 | **纯本地** | 全部处理在本机完成，零云端依赖，数据不出设备 |
+| 商业模式 | **非商业探索** | 不涉及商用授权考量，GPL 类依赖无冲突 |
+| 开源计划 | **项目本体开源**，建议 MIT 或 Apache 2.0 | 与现有 GitHub 项目形成差异化，填补"分布式手势控制"生态空白 |
+| 推理位置 | **PC 端推理** | PC 性能充裕，MediaPipe Python 官方 Task 成熟 |
+| 视频传输 | **ADB 推流**（自研精简协议，借鉴 scrcpy 协议思路） | 免 Root、不独占摄像头通道、延迟 5-10ms、手机仍可本地预览 Overlay |
+| 手部模型 | **MediaPipe Tasks Vision GestureRecognizer**（PC Python） | 官方维护、21 关键点 + 7 预定义手势、Apache 2.0，优于自训模型 |
+| 拖尾渲染 | **PyQt6 透明置顶窗口**（QPainter） | 与 PC Server 同栈，开发快；分层窗口 + 鼠标透传满足叠层需求 |
+| 鼠标注入 | **pynput（底层 SendInput）** | 日常办公/演示无检测问题 |
+| 范围界定 | **MVP：固定 USB + ADB 推流单通道** | WiFi 局域网 / USB 共享网络 / 蓝牙、语音助手、自训练模型、多设备本轮全部不做 |
 
-> 涓庝袱浠芥枃妗ｇ殑鍏崇郴锛氬師鏂囨。涓恒€屾墜鏈虹渚ф帹鐞?+ TCP JSON 鎸囦护锛圵iFi/USB 鍏变韩缃戠粶/钃濈墮锛夈€?> 鏋舵瀯銆傛湰娆℃寜鏃㈠畾閫夊瀷鍗囩骇涓恒€屾墜鏈?USB 鎺ㄨ棰戞祦 鈫?PC 鎺ㄧ悊 鈫?PC 鎺у埗 + 鍥炰紶鍏抽敭鐐?鈫?鎵嬫満娓叉煋
-> Overlay銆嶃€傛枃妗ｄ腑鐨勭姸鎬佹満銆佹墜鍔挎槧灏勮〃銆丣SON 琛屽崗璁€乸ynput銆丒MA/姝诲尯鏂规鍏ㄩ儴缁ф壙澶嶇敤锛?> 浠呰縼绉昏繍琛屼綅缃苟鏂板瑙嗛閾捐矾銆?
+> 与两份文档的关系：原文档为「手机端侧推理 + TCP JSON 指令（WiFi/USB 共享网络/蓝牙）」
+> 架构。本次按既定选型升级为「手机 USB 推视频流 → PC 推理 → PC 控制 + 回传关键点 → 手机渲染
+> Overlay」。文档中的状态机、手势映射表、JSON 行协议、pynput、EMA/死区方案全部继承复用，
+> 仅迁移运行位置并新增视频链路。
+
 ---
 
-## 1. 椤圭洰瀹氫綅
+## 1. 项目定位
 
-- **鐩爣**锛氬畬鎴愪竴涓彲婕旂ず鐨勬渶灏忓彲鐢?demo锛岄獙璇?鐢ㄦ墜鏈烘憚鍍忓ご闅旂┖鎺у埗鐢佃剳榧犳爣 + 娉ㄨ杞ㄨ抗鎷栧熬
-  瑙嗚鍙嶉"杩欎竴鏂瑰悜鐨勫彲琛屾€т笌浣撻獙锛屼负鍚庣画寮€婧愭帹骞挎彁渚涗緷鎹€?- **绾湰鍦扮害鏉?*锛氭墜鏈烘帹娴併€丳C 鎺ㄧ悊銆佹闈㈡覆鏌撳潎鍦ㄦ湰鍦伴棴鐜紝**鏂綉鐘舵€佷笅鍏ㄩ摼璺彲鐢?*锛堝垪鍏?  闃舵 5 楠屾敹椤癸級銆?- **闈炲晢涓氭帰绱?*锛氫笉杩芥眰鍟嗗搧鍖栵紝浼樺厛蹇€熼獙璇併€佷繚鎸佹灦鏋勬竻鏅般€佷究浜庝粬浜哄鐜颁笌鍙備笌銆?- **寮€婧愭効鏅?*锛氫互 MIT / Apache 2.0 寮€婧愶紝璁?鍒嗗竷寮忔墜鍔挎帶鍒?鎴愪负涓€涓彲澶嶇敤鐨勫紑婧愭柟妗堛€?
+- **目标**：完成一个可演示的最小可用 demo，验证"用手机摄像头隔空控制电脑鼠标 + 注视轨迹拖尾
+  视觉反馈"这一方向的可行性与体验，为后续开源推广提供依据。
+- **纯本地约束**：手机推流、PC 推理、桌面渲染均在本地闭环，**断网状态下全链路可用**（列入
+  阶段 5 验收项）。
+- **非商业探索**：不追求商品化，优先快速验证、保持架构清晰、便于他人复现与参与。
+- **开源愿景**：以 MIT / Apache 2.0 开源，让"分布式手势控制"成为一个可复用的开源方案。
+
 ---
 
-## 2. 绯荤粺鏋舵瀯
+## 2. 系统架构
 
-### 2.1 鎬讳綋鏋舵瀯鍥?
+### 2.1 总体架构图
+
 ```mermaid
 graph TB
-    subgraph "馃摫 Android 鎵嬫満锛圲SB 鏁版嵁绾匡級"
-        A1["Camera2 API<br/>720p/30fps 閲囬泦"] --> A2["MediaCodec H.264 纭紪<br/>Baseline/浣庡欢杩?]
-        A2 --> A3["LocalServerSocket<br/>鎺ㄦ祦鏈嶅姟 :27183"]
-        B1["棰勮 SurfaceView<br/>+ 楠ㄩ Overlay"]
-        B2["KeypointClient<br/>adb reverse 鍥炰紶鎺ユ敹"] --> B1
+    subgraph "📱 Android 手机（USB 数据线）"
+        A1["Camera2 API<br/>720p/30fps 采集"] --> A2["MediaCodec H.264 硬编<br/>Baseline/低延迟"]
+        A2 --> A3["LocalServerSocket<br/>推流服务 :27183"]
+        B1["预览 SurfaceView<br/>+ 骨骼 Overlay"]
+        B2["KeypointClient<br/>adb reverse 回传接收"] --> B1
     end
 
-    subgraph "馃捇 Windows 鐢佃剳"
-        C1["adb forward 闅ч亾<br/>鎺ユ敹 H.264 娴?] --> C2["PyAV 瑙ｇ爜<br/>h264鈫扲GB 甯?]
-        C2 --> C3["MediaPipe GestureRecognizer<br/>21 鍏抽敭鐐?+ 鎵嬪娍鍒嗙被"]
-        C3 --> C4["GestureMapper<br/>鍧愭爣鏄犲皠+婊ゆ尝+姝诲尯+鐘舵€佹満"]
-        C4 --> C5["pynput<br/>榧犳爣娉ㄥ叆"]
-        C4 --> C6["KeypointServer :5100<br/>鍥炰紶鍏抽敭鐐?adb reverse)"]
-        C4 --> C7["PyQt6 閫忔槑缃《绐楀彛<br/>鍦嗙幆鍏夋爣 + 娉ㄨ杞ㄨ抗鎷栧熬"]
+    subgraph "💻 Windows 电脑"
+        C1["adb forward 隧道<br/>接收 H.264 流"] --> C2["PyAV 解码<br/>h264→RGB 帧"]
+        C2 --> C3["MediaPipe GestureRecognizer<br/>21 关键点 + 手势分类"]
+        C3 --> C4["GestureMapper<br/>坐标映射+滤波+死区+状态机"]
+        C4 --> C5["pynput<br/>鼠标注入"]
+        C4 --> C6["KeypointServer :5100<br/>回传关键点(adb reverse)"]
+        C4 --> C7["PyQt6 透明置顶窗口<br/>圆环光标 + 注视轨迹拖尾"]
     end
 
-    A3 -- "adb forward<br/>H.264 娴? --> C1
-    C6 -- "adb reverse<br/>JSON 鍏抽敭鐐? --> B2
+    A3 -- "adb forward<br/>H.264 流" --> C1
+    C6 -- "adb reverse<br/>JSON 关键点" --> B2
 
     style A1 fill:#4CAF50,color:#fff
     style C3 fill:#2196F3,color:#fff
@@ -64,12 +75,13 @@ graph TB
     style C7 fill:#9C27B0,color:#fff
 ```
 
-### 2.2 鏁版嵁娴佹椂搴忥紙鍗曞抚锛?
+### 2.2 数据流时序（单帧）
+
 ```mermaid
 sequenceDiagram
     participant Cam as Camera2
     participant Enc as MediaCodec
-    participant Tn as adb闅ч亾
+    participant Tn as adb隧道
     participant Dec as PyAV
     participant MP as MediaPipe
     participant Map as GestureMapper
@@ -77,185 +89,229 @@ sequenceDiagram
     participant M as pynput
     participant R as KeypointServer
 
-    Cam->>Enc: 涓€甯?YUV (瀹炴椂)
+    Cam->>Enc: 一帧 YUV (实时)
     Enc->>Tn: H.264 Annex-B NAL
-    Tn->>Dec: (USB 杞彂, ~2ms)
-    Dec->>MP: RGB 甯?(BGR鈫扲GB)
-    MP->>MP: 鎺ㄧ悊 (~20ms)
-    MP->>Map: 21鍏抽敭鐐?鎵嬪娍
-    Map->>Map: 骞虫粦+姝诲尯+鐘舵€佹満
-    Map->>OV: 鍏夋爣鍧愭爣(瀹炴椂)
-    OV->>OV: 鏇存柊鍦嗙幆+鎷栧熬
-    Map->>M: 榧犳爣鎸囦护
-    Map->>R: JSON 鍏抽敭鐐硅
+    Tn->>Dec: (USB 转发, ~2ms)
+    Dec->>MP: RGB 帧 (BGR→RGB)
+    MP->>MP: 推理 (~20ms)
+    MP->>Map: 21关键点+手势
+    Map->>Map: 平滑+死区+状态机
+    Map->>OV: 光标坐标(实时)
+    OV->>OV: 更新圆环+拖尾
+    Map->>M: 鼠标指令
+    Map->>R: JSON 关键点行
     R->>Tn: (adb reverse)
-    Tn-->>Enc: 鎵嬫満绔敹鍒板叧閿偣鈫掓覆鏌?Overlay
+    Tn-->>Enc: 手机端收到关键点→渲染 Overlay
 ```
 
-### 2.3 鐩綍缁撴瀯
+### 2.3 目录结构
 
 ```
 GestureMouse/
-鈹溾攢鈹€ android-app/                      # 鎺ㄦ祦 + 棰勮 + Overlay App锛圞otlin锛?鈹?  鈹溾攢鈹€ app/src/main/java/com/gesturemouse/
-鈹?  鈹?  鈹溾攢鈹€ MainActivity.kt           # UI + 杩炴帴绠＄悊
-鈹?  鈹?  鈹溾攢鈹€ cam/Camera2Streamer.kt    # 鐩告満鍙岃緭鍑?棰勮+缂栫爜)
-鈹?  鈹?  鈹溾攢鈹€ media/H264Encoder.kt      # MediaCodec 纭紪灏佽
-鈹?  鈹?  鈹溾攢鈹€ tunnel/StreamServer.kt    # LocalServerSocket 鎺ㄦ祦
-鈹?  鈹?  鈹溾攢鈹€ tunnel/KeypointClient.kt  # adb reverse 鍏抽敭鐐规帴鏀?鈹?  鈹?  鈹斺攢鈹€ overlay/SkeletonOverlayView.kt  # 21鐐归楠肩粯鍒?鈹溾攢鈹€ pc/
-鈹?  鈹溾攢鈹€ server/                       # PC 涓绘湇鍔★紙Python锛?鈹?  鈹?  鈹溾攢鈹€ main.py                   # 鍏ュ彛 + 绾跨▼缂栨帓
-鈹?  鈹?  鈹溾攢鈹€ adb_tunnel.py             # forward/reverse 绠＄悊
-鈹?  鈹?  鈹溾攢鈹€ video_decoder.py          # PyAV h264 瑙ｇ爜
-鈹?  鈹?  鈹溾攢鈹€ hand_tracker.py           # MediaPipe 鎺ㄧ悊
-鈹?  鈹?  鈹溾攢鈹€ gesture_mapper.py         # 鏄犲皠+婊ゆ尝+姝诲尯+鐘舵€佹満
-鈹?  鈹?  鈹溾攢鈹€ mouse_controller.py       # pynput 娉ㄥ叆
-鈹?  鈹?  鈹斺攢鈹€ keypoint_server.py        # 鍏抽敭鐐瑰洖浼犳湇鍔?鈹?  鈹斺攢鈹€ overlay/
-鈹?      鈹斺攢鈹€ gaze_overlay.py           # PyQt6 鍦嗙幆+鎷栧熬绐楀彛
-鈹溾攢鈹€ config/
-鈹?  鈹溾攢鈹€ gesture_map.json              # 鑷畾涔夋墜鍔挎槧灏?鈹?  鈹斺攢鈹€ overlay.json                  # 鎷栧熬娓叉煋鍙傛暟
-鈹溾攢鈹€ requirements.txt
-鈹溾攢鈹€ README.md                         # 蹇€熼儴缃茶鏄?鈹溾攢鈹€ LICENSE                           # MIT / Apache 2.0
-鈹斺攢鈹€ DEVELOPMENT_PLAN.md
+├── android-app/                      # 推流 + 预览 + Overlay App（Kotlin）
+│   ├── app/src/main/java/com/gesturemouse/
+│   │   ├── MainActivity.kt           # UI + 连接管理
+│   │   ├── cam/Camera2Streamer.kt    # 相机双输出(预览+编码)
+│   │   ├── media/H264Encoder.kt      # MediaCodec 硬编封装
+│   │   ├── tunnel/StreamServer.kt    # LocalServerSocket 推流
+│   │   ├── tunnel/KeypointClient.kt  # adb reverse 关键点接收
+│   │   └── overlay/SkeletonOverlayView.kt  # 21点骨骼绘制
+├── pc/
+│   ├── server/                       # PC 主服务（Python）
+│   │   ├── main.py                   # 入口 + 线程编排
+│   │   ├── adb_tunnel.py             # forward/reverse 管理
+│   │   ├── video_decoder.py          # PyAV h264 解码
+│   │   ├── hand_tracker.py           # MediaPipe 推理
+│   │   ├── gesture_mapper.py         # 映射+滤波+死区+状态机
+│   │   ├── mouse_controller.py       # pynput 注入
+│   │   └── keypoint_server.py        # 关键点回传服务
+│   └── overlay/
+│       └── gaze_overlay.py           # PyQt6 圆环+拖尾窗口
+├── config/
+│   ├── gesture_map.json              # 自定义手势映射
+│   └── overlay.json                  # 拖尾渲染参数
+├── requirements.txt
+├── README.md                         # 快速部署说明
+├── LICENSE                           # MIT / Apache 2.0
+└── DEVELOPMENT_PLAN.md
 ```
 
 ---
 
-## 3. 瑙嗛娴佷紶杈撴柟妗堬紙ADB 鎺ㄦ祦锛?
-### 3.1 鏂规瀵规瘮涓庨€夊瀷
+## 3. 视频流传输方案（ADB 推流）
 
-| 缁村害 | ADB 鎺ㄦ祦锛堥€夊畾锛?| UVC 铏氭嫙鎽勫儚澶?| USB 缃戠粶鍏变韩 TCP |
+### 3.1 方案对比与选型
+
+| 维度 | ADB 推流（选定） | UVC 虚拟摄像头 | USB 网络共享 TCP |
 |---|---|---|---|
-| 鍏?Root | 鉁?| 闇€ App 鏀寔 | 鉁?|
-| 鎽勫儚澶寸嫭鍗?| 鍚︼紙鎵嬫満鍙湰鍦伴瑙?Overlay锛?| 鏄紙鐙崰鍐茬獊锛?| 鍚?|
-| 寤惰繜 | 5-10ms | 30-60ms | 5-10ms |
-| 甯х巼 | 30-60fps | 鍙?UVC 瑙勬牸闄愬埗 | 30fps |
-| 瑙ｇ爜绔泦鎴?| 鑷畾涔夊崗璁?| DirectShow/OpenCV 鐩存帴 | 闇€鑷鎺ㄦ祦 |
-| 缁撹 | **鎺ㄨ崘** | 澶囬€?| 涓嶇敤浜庤棰?|
+| 免 Root | ✅ | 需 App 支持 | ✅ |
+| 摄像头独占 | 否（手机可本地预览+Overlay） | 是（独占冲突） | 否 |
+| 延迟 | 5-10ms | 30-60ms | 5-10ms |
+| 帧率 | 30-60fps | 受 UVC 规格限制 | 30fps |
+| 解码端集成 | 自定义协议 | DirectShow/OpenCV 直接 | 需自行推流 |
+| 结论 | **推荐** | 备选 | 不用于视频 |
 
-**閫夊畾鍘熷洜**锛欰DB 鎺ㄦ祦鏄?scrcpy 楠岃瘉杩囩殑鎴愮啛璺緞锛圲SB 2.0 鍗冲彲鎵胯浇 720p@30fps 鈮?8Mbps锛夛紝
-涓旀墜鏈虹鎽勫儚澶翠笉琚嫭鍗狅紝鍙悓鏃跺畬鎴愭湰鍦伴瑙堜笌 Overlay 娓叉煋锛屽畬缇庡鍚堥渶姹傘€?
-### 3.2 鍙屽悜闅ч亾璁捐
+**选定原因**：ADB 推流是 scrcpy 验证过的成熟路径（USB 2.0 即可承载 720p@30fps ≈ 8Mbps），
+且手机端摄像头不被独占，可同时完成本地预览与 Overlay 渲染，完美契合需求。
+
+### 3.2 双向隧道设计
 
 ```mermaid
 graph LR
     subgraph PC
-        P1["鏈湴 :27183 杩炴帴鐐?]
-        P2["鏈湴 :5100 鏈嶅姟绔?]
+        P1["本地 :27183 连接点"]
+        P2["本地 :5100 服务端"]
     end
-    subgraph 鎵嬫満
+    subgraph 手机
         D1["LocalServerSocket :27183"]
-        D2["杩炴帴 127.0.0.1:5100"]
+        D2["连接 127.0.0.1:5100"]
     end
     P1 -- "adb forward tcp:27183 tcp:27183" --> D1
     D2 -- "adb reverse tcp:5100 tcp:5100" --> P2
 ```
 
-- **涓婅锛堣棰戯級**锛氭墜鏈?`LocalServerSocket` 鐩戝惉 鈫?PC 鎵ц `adb forward` 鍚庤繛鎺ワ紝H.264 娴佸崟鍚戞祦鍔?- **涓嬭锛堝叧閿偣锛?*锛歅C `keypoint_server` 鐩戝惉 127.0.0.1:5100 鈫?鎵嬫満鎵ц `adb reverse` 鍚庤繛鎺ワ紝
-  PC 姣忓抚鎺ㄩ€佷竴鏉?JSON 琛?- 澶氳澶囨椂閫氳繃 `adb -s <serial>` 鎸囧畾
+- **上行（视频）**：手机 `LocalServerSocket` 监听 → PC 执行 `adb forward` 后连接，H.264 流单向流动
+- **下行（关键点）**：PC `keypoint_server` 监听 127.0.0.1:5100 → 手机执行 `adb reverse` 后连接，
+  PC 每帧推送一条 JSON 行
+- 多设备时通过 `adb -s <serial>` 指定
 
-### 3.3 鎺ㄦ祦鍗忚锛堣嚜鐮旓紝浠呭€熼壌 scrcpy 鍗忚璁捐鎬濊矾锛?
-> 鑷爺瀹炵幇锛屼笉寮曠敤 scrcpy-server 浠ｇ爜锛岄伩鍏?GPL 浼犳煋锛屼繚鎸侀」鐩鍙瘉骞插噣銆?
+### 3.3 推流协议（自研，仅借鉴 scrcpy 协议设计思路）
+
+> 自研实现，不引用 scrcpy-server 代码，避免 GPL 传染，保持项目许可证干净。
+
 ```
-杩炴帴寤虹珛鍚庢墜鏈哄厛鍙戦€侊細
-  [1B 鍗忚鐗堟湰] [4B 瀹絔 [4B 楂榏 [4B 缂栫爜鍚嶉暱] [缂栫爜鍚?utf-8]
-  [4B 闀垮害][SPS+PPS 鍚堝苟鍖匽          鈫?MediaCodec BUFFER_FLAG_CODEC_CONFIG
-涔嬪悗姣忓抚锛?  [4B PTS(寰)] [4B NAL闀垮害] [NAL鏁版嵁]   鈫?Annex-B 鏍煎紡
+连接建立后手机先发送：
+  [1B 协议版本] [4B 宽] [4B 高] [4B 编码名长] [编码名 utf-8]
+  [4B 长度][SPS+PPS 合并包]          ← MediaCodec BUFFER_FLAG_CODEC_CONFIG
+之后每帧：
+  [4B PTS(微秒)] [4B NAL长度] [NAL数据]   ← Annex-B 格式
 ```
 
-**缂栫爜鍙傛暟锛堜綆寤惰繜浼樺寲锛?*锛?- `video/avc`锛?20脳1280 鎴?640脳480锛宍COLOR_FormatSurface` 鐩撮€?- 鐮佺巼 6-8Mbps锛屽抚鐜?30fps锛宍KEY_I_FRAME_INTERVAL=1`
-- `KEY_LOW_LATENCY=1`锛圓PI 30+锛夛紝Baseline Profile 鍏抽棴 B 甯ч伩鍏嶈В鐮佷贡搴?
-### 3.4 瑙ｇ爜绛栫暐锛圥C锛?
-- 棣栭€?**PyAV**锛歚av.open(socket.makefile('rb'), format='h264')` 鐩存帴瑙?Annex-B锛岄€愬抚
-  `frame.to_ndarray()` 寰?BGR
-- 鍏滃簳锛歚ffmpeg -i pipe:0 -f rawvideo -pix_fmt bgr24 pipe:1` 瀛愯繘绋嬬閬?- 钀藉抚绛栫暐锛氳В鐮佺嚎绋嬪彧淇濈暀鏈€鏂板抚渚涙帹鐞嗙嚎绋嬭鍙栵紙`queue(maxsize=1)` 瑕嗙洊寮忥級锛岄伩鍏嶉槦鍒楀爢绉?  瀵艰嚧寤惰繜鏀惧ぇ
+**编码参数（低延迟优化）**：
+- `video/avc`，720×1280 或 640×480，`COLOR_FormatSurface` 直通
+- 码率 6-8Mbps，帧率 30fps，`KEY_I_FRAME_INTERVAL=1`
+- `KEY_LOW_LATENCY=1`（API 30+），Baseline Profile 关闭 B 帧避免解码乱序
+
+### 3.4 解码策略（PC）
+
+- 首选 **PyAV**：`av.open(socket.makefile('rb'), format='h264')` 直接解 Annex-B，逐帧
+  `frame.to_ndarray()` 得 BGR
+- 兜底：`ffmpeg -i pipe:0 -f rawvideo -pix_fmt bgr24 pipe:1` 子进程管道
+- 落帧策略：解码线程只保留最新帧供推理线程读取（`queue(maxsize=1)` 覆盖式），避免队列堆积
+  导致延迟放大
 
 ---
 
-## 4. 鎵嬮儴璇嗗埆妯″瀷閫夊瀷
+## 4. 手部识别模型选型
 
-| 鏂规 | 鍏抽敭鐐?| 鎵嬪娍鍒嗙被 | 缁存姢搴?| 璁稿彲 | 缁撹 |
+| 方案 | 关键点 | 手势分类 | 维护度 | 许可 | 结论 |
 |---|---|---|---|---|---|
-| **MediaPipe GestureRecognizer**锛堥€夊畾锛?| 21 鐐?| 7 绉嶉瀹氫箟 | Google 瀹樻柟 | Apache 2.0 | **鎺ㄨ崘** |
-| MediaPipe Hands锛堜粎鎵嬮儴鍏抽敭鐐癸級 | 21 鐐?| 闇€鑷爺鍑犱綍鍒ゅ畾 | Google 瀹樻柟 | Apache 2.0 | 闇€鑷畾涔夋墜鍔挎椂鐨勯檷绾ц矾寰?|
-| 鑷畾涔?CNN 妯″瀷 | 鑷畾 | 鑷畾 | 闇€璁粌鏁版嵁+鏍囨敞 | 鑷畾 | 鎴愭湰楂橈紝鍒濇湡涓嶉噰鐢?|
+| **MediaPipe GestureRecognizer**（选定） | 21 点 | 7 种预定义 | Google 官方 | Apache 2.0 | **推荐** |
+| MediaPipe Hands（仅手部关键点） | 21 点 | 需自研几何判定 | Google 官方 | Apache 2.0 | 需自定义手势时的降级路径 |
+| 自定义 CNN 模型 | 自定 | 自定 | 需训练数据+标注 | 自定 | 成本高，初期不采用 |
 
-**閫夊畾鐞嗙敱**锛氫笌鏂囨。鎶€鏈爤涓€鑷达紱PC 绔?Python Task API 寮€绠卞嵆鐢紝杈撳嚭 `landmarks`锛堝綊涓€鍖?21 鐐癸級+ `gestures`锛堢被鍒?缃俊搴︼級+ `handedness`锛屾弧瓒?21 鐐归楠煎洖浼犱笌鎵嬪娍鏄犲皠鍙岄噸闇€姹傘€?
-**鎬ц兘棰勭畻**锛欳PU 鎺ㄧ悊 20-30ms/甯э紱蹇呰鏃跺惎鐢?GPU delegate 鎴栭檷鑷?480p 杈撳叆鍘嬪埌 <15ms銆?涓庤棰戣В鐮併€佹覆鏌撳苟琛岀绾匡紝绔埌绔洰鏍?<80ms锛圲SB 閾捐矾锛夈€?
+**选定理由**：与文档技术栈一致；PC 端 Python Task API 开箱即用，输出 `landmarks`（归一化
+21 点）+ `gestures`（类别+置信度）+ `handedness`，满足 21 点骨骼回传与手势映射双重需求。
+
+**性能预算**：CPU 推理 20-30ms/帧；必要时启用 GPU delegate 或降至 480p 输入压到 <15ms。
+与视频解码、渲染并行管线，端到端目标 <80ms（USB 链路）。
+
 ---
 
-## 5. 鍧愭爣鏄犲皠绠楁硶锛堝惈灞忓箷姣斾緥閫傞厤锛?
-### 5.1 鎺у埗鐐归€夊彇
-- 榛樿鍙?**椋熸寚鎸囧皷锛坙andmark 8锛?* 涓哄厜鏍囨帶鍒剁偣锛堜笌鏂囨。涓€鑷达級锛涢厤缃寲鍙敼涓烘墜鑵曪紙0 鍙凤級绛?
-### 5.2 灞忓箷姣斾緥閫傞厤锛坅spect-fit锛?```
-k = min(W_screen / W_frame, H_screen / H_frame)
-鍋忕Щ offset_x = (W_screen - W_frame路k) / 2
-鏄犲皠: P_screen.x = (x路W_frame路k) + offset_x
-      P_screen.y = (y路H_frame路k) + offset_y
+## 5. 坐标映射算法（含屏幕比例适配）
+
+### 5.1 控制点选取
+- 默认取 **食指指尖（landmark 8）** 为光标控制点（与文档一致）；配置化可改为手腕（0 号）等
+
+### 5.2 屏幕比例适配（aspect-fit）
 ```
-淇濊瘉鐢婚潰绛夋瘮閾烘弧灞忓箷銆佷笉鐣稿彉锛屽渾鐜湪灞忓箷涓婂缁堜负姝ｅ渾銆傛彁渚涖€岄潪绛夋瘮鎷変几銆嶅閫夊紑鍏炽€?
-### 5.3 涓ょ鏄犲皠妯″紡锛堟牳蹇冮渶姹傦級
-- **缁濆妯″紡**锛堥粯璁わ紝鏂囨。閫昏緫锛夛細褰掍竴鍖栧潗鏍囩洿鎺ユ槧灏勫埌灞忓箷鈥斺€旀墜鍒扮敾闈㈣竟缂橈紝鍏夋爣鍒板睆骞曡竟缂?- **鐩稿/澧為噺妯″紡**锛堥渶姹?鎵嬬Щ鍔ㄥ灏戯紝鍦嗙幆鍚屾瘮渚嬬Щ鍔ㄥ灏?锛夛細
-  ```
-  螖P = 螖hand_norm 脳 gain 脳 k      (gain 榛樿 2.0锛屽彲璋?
-  P_cur = clamp(P_prev + 螖P, 灞忓箷鑼冨洿)
-  ```
-  鍏夋爣鎸夌墿鐞嗕綅绉绘瘮渚嬫粦鍔紝閫傚悎"鎺ㄥ渾鐜湪妗岄潰涓婃粦"鐨勭洿瑙夋搷鎺ф劅
+k = min(W_screen / W_frame, H_screen / H_frame)
+偏移 offset_x = (W_screen - W_frame·k) / 2
+映射: P_screen.x = (x·W_frame·k) + offset_x
+      P_screen.y = (y·H_frame·k) + offset_y
+```
+保证画面等比铺满屏幕、不畸变，圆环在屏幕上始终为正圆。提供「非等比拉伸」备选开关。
 
-### 5.4 骞虫粦涓庢鍖猴紙缁ф壙鏂囨。锛?- EMA 骞虫粦 伪=0.6锛涙鍖洪槇鍊?0.5%锛堟护鎵嬮儴鑷劧鎶栧姩锛?- 鎵嬫寔鎵嬫満鍦烘櫙寤鸿灏嗘鍖烘彁鑷?1%锛屽苟鍦ㄧ浉瀵规ā寮忎笅瀵?螖 澧炲姞鏈€灏忔闀块棬妲?
-### 5.5 闀滃儚涓庢棆杞牎姝?- 鍓嶇疆鎽勫儚澶撮渶闀滃儚澶勭悊锛沗ImageReader` 杈撳嚭鎸変紶鎰熷櫒鏂瑰悜鏃嬭浆鑷崇珫灞忓潗鏍囷紝鍚﹀垯 x 杞村弽鍚戝鑷?  鍏夋爣宸﹀彸棰犲€掋€傛鐐瑰垪鍏ラ獙璇佹竻鍗?
+### 5.3 两种映射模式（核心需求）
+- **绝对模式**（默认，文档逻辑）：归一化坐标直接映射到屏幕——手到画面边缘，光标到屏幕边缘
+- **相对/增量模式**（需求"手移动多少，圆环同比例移动多少"）：
+  ```
+  ΔP = Δhand_norm × gain × k      (gain 默认 2.0，可调)
+  P_cur = clamp(P_prev + ΔP, 屏幕范围)
+  ```
+  光标按物理位移比例滑动，适合"推圆环在桌面上滑"的直觉操控感
+
+### 5.4 平滑与死区（继承文档）
+- EMA 平滑 α=0.6；死区阈值 0.5%（滤手部自然抖动）
+- 手持手机场景建议将死区提至 1%，并在相对模式下对 Δ 增加最小步长门槛
+
+### 5.5 镜像与旋转校正
+- 前置摄像头需镜像处理；`ImageReader` 输出按传感器方向旋转至竖屏坐标，否则 x 轴反向导致
+  光标左右颠倒。此点列入验证清单
+
 ---
 
-## 6. 榧犳爣浜嬩欢娉ㄥ叆鏂瑰紡锛圵indows API锛?
-| 鎿嶄綔 | 瀹炵幇 | 璇存槑 |
+## 6. 鼠标事件注入方式（Windows API）
+
+| 操作 | 实现 | 说明 |
 |---|---|---|
-| 绉诲姩 | `mouse.position = (x, y)` | pynput 搴曞眰 `SetCursorPos` |
-| 鍗曞嚮 | `mouse.click(Button.left)` | 鎸変笅+閲婃斁 |
-| 鍙屽嚮 | `mouse.click(Button.left, 2)` | |
-| 鍙抽敭 | `mouse.click(Button.right)` | |
-| 鎷栨嫿 | `press 鈫?move鈥?鈫?release` | 涓夋鍗忚 |
-| 婊氬姩 | `mouse.scroll(0, dy)` | 椋熸寚 Y 浣嶇Щ鏄犲皠 |
+| 移动 | `mouse.position = (x, y)` | pynput 底层 `SetCursorPos` |
+| 单击 | `mouse.click(Button.left)` | 按下+释放 |
+| 双击 | `mouse.click(Button.left, 2)` | |
+| 右键 | `mouse.click(Button.right)` | |
+| 拖拽 | `press → move… → release` | 三步协议 |
+| 滚动 | `mouse.scroll(0, dy)` | 食指 Y 位移映射 |
 
-- 棣栭€?pynput锛堟部鐢ㄦ枃妗ｏ級锛涘閫?`ctypes` 鐩磋皟 `user32.SendInput` 浠ュ幓渚濊禆
-- **妫€娴嬮闄╄竟鐣?*锛堝紩鐢ㄨ皟鐮旀枃妗ｇ粨璁猴級锛歋endInput 浜嬩欢甯?`LLMHF_INJECTED` 鏍囧織锛屾櫘閫氬簲鐢?
-  鍔炲叕/婕旂ず涓嶅彈褰卞搷锛?*鍕跨敤浜庡弽浣滃紛娓告垙**銆傞」鐩畾浣嶄负杈呭姪杈撳叆宸ュ叿鑰岄潪鍙嶆娴嬪伐鍏?
+- 首选 pynput（沿用文档）；备选 `ctypes` 直调 `user32.SendInput` 以去依赖
+- **检测风险边界**（引用调研文档结论）：SendInput 事件带 `LLMHF_INJECTED` 标志，普通应用/
+  办公/演示不受影响；**勿用于反作弊游戏**。项目定位为辅助输入工具而非反检测工具
+
 ---
 
-## 7. 鎵嬪娍璇嗗埆涓庣姸鎬佹満
+## 7. 手势识别与状态机
 
-### 7.1 鎵嬪娍鈫掑姩浣滆〃锛堟部鐢ㄦ枃妗?搂7锛孭C 绔垽瀹氾級
+### 7.1 手势→动作表（沿用文档 §7，PC 端判定）
 
-| 鎵嬪娍 | 妫€娴嬫柟寮?| 榧犳爣鍔ㄤ綔 | 瑙﹀彂鏉′欢 | 鎸佺画琛屼负 |
+| 手势 | 检测方式 | 鼠标动作 | 触发条件 | 持续行为 |
 |---|---|---|---|---|
-| 鈽濓笍 浠呴鎸囦几鐩?| `Pointing_Up` | 绉诲姩鍏夋爣 | 椋熸寚 TIP 瀹炴椂鏄犲皠 | 鎸佺画 move |
-| 馃 鎷囨寚+椋熸寚鎹忓悎 | 涓ゆ寚 TIP 璺濈 < 闃堝€?| 宸﹂敭鍗曞嚮 | 鎹忓悎鐬棿锛堢姸鎬佽穬杩侊級 | 瑙﹀彂涓€娆?|
-| 馃 鎸佺画鎹忓悎绉诲姩 | 鎹忓悎 + 鎸佺画 > 300ms | 鎷栨嫿 | 鎸佺画鎹忓悎涓?| drag_move |
-| 鉁岋笍 椋熸寚+涓寚浼哥洿骞舵嫝 | `Victory` + 璺濈鍒ゅ畾 | 鍙抽敭鍗曞嚮 | 涓ゆ寚骞舵嫝鐬棿 | 瑙﹀彂涓€娆?|
-| 馃枑锔?浜旀寚寮犲紑 | `Open_Palm` | 蹇界暐 | 浠绘剰 | 涓嶅彂閫佹寚浠?|
-| 鉁?鎻℃嫵 | `Closed_Fist` | 鍙屽嚮 | 鎻℃嫵鐬棿 | 瑙﹀彂涓€娆?|
-| 猬嗭笍猬囷笍 椋熸寚鍨傜洿绉诲姩 | 椋熸寚 TIP Y 鍙樺寲 | 婊氬姩 | Y 鍙樺寲閲?鈮?闃堝€?| 鎸佺画 scroll |
+| ☝️ 仅食指伸直 | `Pointing_Up` | 移动光标 | 食指 TIP 实时映射 | 持续 move |
+| 🤏 拇指+食指捏合 | 两指 TIP 距离 < 阈值 | 左键单击 | 捏合瞬间（状态跃迁） | 触发一次 |
+| 🤏 持续捏合移动 | 捏合 + 持续 > 300ms | 拖拽 | 持续捏合中 | drag_move |
+| ✌️ 食指+中指伸直并拢 | `Victory` + 距离判定 | 右键单击 | 两指并拢瞬间 | 触发一次 |
+| 🖐️ 五指张开 | `Open_Palm` | 忽略 | 任意 | 不发送指令 |
+| ✊ 握拳 | `Closed_Fist` | 双击 | 握拳瞬间 | 触发一次 |
+| ⬆️⬇️ 食指垂直移动 | 食指 TIP Y 变化 | 滚动 | Y 变化量 ≥ 阈值 | 持续 scroll |
 
-### 7.2 瀹归敊鏈哄埗锛堥槻璇Е锛?- **杩炵画甯х‘璁?*锛氭墜鍔块』杩炵画 N=3 甯ф弧瓒虫墠绠楃敓鏁堬紙鐬椂浜嬩欢锛?- **闃堝€兼粸鍥?*锛氭崗鍚堣繘鍏ラ槇鍊?< 閫€鍑洪槇鍊硷紙濡傝繘鍏?0.08锛岄€€鍑?0.12锛屽綊涓€鍖栬窛绂伙級锛岄伩鍏嶄复鐣屾姈鍔ㄥ弽澶嶈Е鍙?- **瓒呮椂澶嶄綅**锛氭墜鍔夸繚鎸佽秴鏃讹紙濡?5s锛夎嚜鍔ㄥ洖 IDLE锛岄槻鍗℃
-- **缃俊搴﹂棬妲?*锛氬垎绫荤疆淇″害 鈮?0.6 鎵嶉噰绾筹紱浣庝簬闃堝€兼寜"鏃犳墜鍔?澶勭悊
+### 7.2 容错机制（防误触）
+- **连续帧确认**：手势须连续 N=3 帧满足才算生效（瞬时事件）
+- **阈值滞回**：捏合进入阈值 < 退出阈值（如进入 0.08，退出 0.12，归一化距离），避免临界抖动反复触发
+- **超时复位**：手势保持超时（如 5s）自动回 IDLE，防卡死
+- **置信度门槛**：分类置信度 ≥ 0.6 才采纳；低于阈值按"无手势"处理
 
-### 7.3 鐘舵€佹満
+### 7.3 状态机
 
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> POINTING: 椋熸寚浼哥洿(杩炵画3甯?
-    POINTING --> IDLE: 鏀跺洖/瓒呮椂
-    IDLE --> PINCHING: 涓ゆ寚璺濈<杩涘叆闃堝€?    PINCHING --> CLICK: 鎹忓悎鐬棿(浠?娆?
+    IDLE --> POINTING: 食指伸直(连续3帧)
+    POINTING --> IDLE: 收回/超时
+    IDLE --> PINCHING: 两指距离<进入阈值
+    PINCHING --> CLICK: 捏合瞬间(仅1次)
     CLICK --> PINCHING
-    PINCHING --> DRAGGING: 鎸佺画>300ms
-    DRAGGING --> PINCHING: 浠嶅湪鎹忓悎
-    PINCHING --> IDLE: 鏉惧紑(>閫€鍑洪槇鍊?
-    IDLE --> RIGHT_CLICK: Victory骞舵嫝(杩炵画3甯?
+    PINCHING --> DRAGGING: 持续>300ms
+    DRAGGING --> PINCHING: 仍在捏合
+    PINCHING --> IDLE: 松开(>退出阈值)
+    IDLE --> RIGHT_CLICK: Victory并拢(连续3帧)
     RIGHT_CLICK --> IDLE
-    IDLE --> DOUBLE: Closed_Fist(杩炵画3甯?
+    IDLE --> DOUBLE: Closed_Fist(连续3帧)
     DOUBLE --> IDLE
-    IDLE --> SCROLLING: 椋熸寚Y浣嶇Щ鈮ラ槇鍊?    SCROLLING --> IDLE: 浣嶇Щ鎭㈠
+    IDLE --> SCROLLING: 食指Y位移≥阈值
+    SCROLLING --> IDLE: 位移恢复
 ```
 
-### 7.4 鑷畾涔夋墜鍔挎槧灏?`config/gesture_map.json`锛?```json
+### 7.4 自定义手势映射
+`config/gesture_map.json`：
+```json
 {
   "gestures": [
     {"name": "Pointing_Up", "action": "move",        "enabled": true, "params": {"mode": "absolute"}},
@@ -267,148 +323,194 @@ stateDiagram-v2
   "rel_gain": 2.0
 }
 ```
-杩愯鏃剁儹鍔犺浇锛屾棤闇€閲嶇紪璇戙€?
+运行时热加载，无需重编译。
+
 ---
 
-## 8. 鎷栧熬娓叉煋鏂规锛圥yQt6 閫忔槑缃《绐楀彛锛?
-### 8.1 绐楀彛绫诲瀷
+## 8. 拖尾渲染方案（PyQt6 透明置顶窗口）
+
+### 8.1 窗口类型
 - `Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput` +
   `setAttribute(WA_TranslucentBackground)`
-- `WindowTransparentForInput` 淇濊瘉榧犳爣浜嬩欢绌块€忥紙鐐瑰嚮涓嶆尅妗岄潰鎿嶄綔锛?- 瑕嗙洊鏁翠釜铏氭嫙妗岄潰锛坄QApplication.desktop().screenGeometry()` 鍚堝苟锛?
-### 8.2 鍦嗙幆鍏夋爣
-- 鎸?搂5 鍧愭爣姣忓抚鏇存柊锛涚粯鍒跺悓蹇冨渾鐜紝鍗婂緞 20-40px 鍙皟
-- **娑熸吉**锛氱紦瀛樼殑鑻ュ共鍘嗗彶鐜綅浠ユ寚鏁版墿鏁ｅ崐寰?+ 琛板噺 alpha 閲嶇粯锛屽舰鎴?鎺ㄥ姩鍦嗙幆甯︽稛婕粦鍔?鏁堟灉
+- `WindowTransparentForInput` 保证鼠标事件穿透（点击不挡桌面操作）
+- 覆盖整个虚拟桌面（`QApplication.desktop().screenGeometry()` 合并）
 
-### 8.3 娉ㄨ杞ㄨ抗鎷栧熬锛圙aze Trail锛夌畻娉?```
-缁存姢鏃堕棿鎴崇偣浣嶉槦鍒?trail[]锛岄暱搴︽寜娑堟暎鏃堕棿 T 鎶樼畻
-姣忓抚(60fps QTimer)锛?  trail.push((pos, t_now))
-  娓呯悊 t_now - t > T 鐨勬棫鐐?  浠ユ椂闂翠负鐩镐綅娌胯矾寰勭粯鍒跺娈电嚎锛?    鐗囨閫忔槑搴? = base_alpha 脳 (1 - age/T)^2      # 闈炵嚎鎬ц“鍑?    鐗囨绾垮    = base_width 脳 (1 - age/T)        # 娓愮粏
-    鐗囨棰滆壊    = 璧峰鑹?鈫?鏈鑹?鎻掑€?HSV 娓愬彉)
-  闄勫姞锛氭部璺緞鐨勭Щ鍔?鍏夎剦鍐?锛堢浉浣?= t脳閫熷害锛夛紝钀ラ€犳祦鍔ㄨ川鎰?```
-- **鍙傛暟鍖?*锛坄config/overlay.json`锛夛細`trail_color`锛堣捣濮?RGB锛夈€乣trail_width`銆乣decay_time`
-  锛?.3-1.0s锛夈€乣ripple`锛堟稛婕紑鍏筹級銆乣pulse_speed`銆傝繍琛屾椂鐑洿鏂?- 娓叉煋绾跨▼涓庢帹鐞嗙嚎绋嬭В鑰︼細QTimer 鍙璇绘渶鏂板厜鏍囧潗鏍囩粯鍒讹紝涓嶉樆濉炴帹鐞?
-### 8.4 闄勫姞璋冭瘯绐楀彛锛堝彲閫夛級
-鐙珛 PyQt 绐楀彛鏄剧ず瑙ｇ爜瑙嗛 + 21 鐐归鏋?+ 鎵嬪娍鏍囩锛屼究浜庢爣瀹氫笌婕旂ず锛堝彲鍏抽棴锛夈€?
----
+### 8.2 圆环光标
+- 按 §5 坐标每帧更新；绘制同心圆环，半径 20-40px 可调
+- **涟漪**：缓存的若干历史环位以指数扩散半径 + 衰减 alpha 重绘，形成"推动圆环带涟漪滑动"效果
 
-## 9. 鎵嬫満绔?UI 涓庣數鑴戠鍙犲姞灞傝璁?
-### 9.1 鎵嬫満 App锛堟帹娴?+ 棰勮 + Overlay锛?
+### 8.3 注视轨迹拖尾（Gaze Trail）算法
 ```
-鈹屸攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?鈹?馃摴 棰勮鍖?SurfaceView+楠ㄩ)   鈹? 鈫?Overlay 瀹炴椂缁樺埗 21 鐐硅繛绾?鈹?     杩炴帴鐘舵€?鈼忕豢/鈼忕孩         鈹?鈹溾攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?鈹?鎺ㄦ祦鍙傛暟: 720p | 30fps | 8M   鈹?鈹?Overlay 鏄剧ず寮€鍏?[鉁匽          鈹?鈹?闀滃儚寮€鍏?       [鉁匽          鈹?鈹?[鈻?寮€濮嬫帹娴乚  [鈴?鍋滄]        鈹?鈹溾攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?鈹?鐘舵€? 寤惰繜 32ms | FPS 30      鈹? 鈫?鐢?PC 蹇冭烦鍥炰紶
-鈹斺攢鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹?```
+维护时间戳点位队列 trail[]，长度按消散时间 T 折算
+每帧(60fps QTimer)：
+  trail.push((pos, t_now))
+  清理 t_now - t > T 的旧点
+  以时间为相位沿路径绘制多段线：
+    片段透明度  = base_alpha × (1 - age/T)^2      # 非线性衰减
+    片段线宽    = base_width × (1 - age/T)        # 渐细
+    片段颜色    = 起始色 → 末端色 插值(HSV 渐变)
+  附加：沿路径的移动"光脉冲"（相位 = t×速度），营造流动质感
+```
+- **参数化**（`config/overlay.json`）：`trail_color`（起始 RGB）、`trail_width`、`decay_time`
+  （0.3-1.0s）、`ripple`（涟漪开关）、`pulse_speed`。运行时热更新
+- 渲染线程与推理线程解耦：QTimer 只管读最新光标坐标绘制，不阻塞推理
 
-- Camera2 鍙岃緭鍑猴紙`SurfaceTexture` 棰勮 + `MediaCodec input Surface` 缂栫爜锛夛紝闆堕澶栨嫹璐?- Overlay 鐢?`SkeletonOverlayView`锛堣嚜瀹氫箟 View锛宍onDraw` 鎸?PC 鍥炰紶鐨?21 鐐硅繛绾挎锛夊彔鍔犲湪棰勮涓?
-### 9.2 PC 绔彔鍔犲眰
-- 涓诲彔灞傦細鍦嗙幆 + 娉ㄨ杞ㄨ抗鎷栧熬锛埪?锛夛紝濮嬬粓缃《銆侀紶鏍囬€忎紶
-- 璋冭瘯鍙犲眰锛堝彲閫夛級锛氭帹鐞嗚棰?+ 楠ㄦ灦 + 甯х巼/寤惰繜 HUD
+### 8.4 附加调试窗口（可选）
+独立 PyQt 窗口显示解码视频 + 21 点骨架 + 手势标签，便于标定与演示（可关闭）。
 
-### 9.3 鐘舵€佸悓姝?- PC 姣?1s 閫氳繃涓嬭閫氶亾鍥炰紶蹇冭烦 JSON锛歚{"type":"heartbeat","delay_ms":32,"fps":30}`锛屾墜鏈虹灞曠ず
-- 鏂繛澶勭悊锛氭墜鏈虹鎸囨暟閫€閬块噸杩烇紙缁ф壙鏂囨。 搂8.3锛夛紱PC 绔秴鏃?3s 鍒ゅ畾绂荤嚎锛岃嚜鍔ㄩ殣钘忓彔灞?
 ---
 
-## 10. 鍒嗛樁娈靛紑鍙戣鍒?
+## 9. 手机端 UI 与电脑端叠加层设计
+
+### 9.1 手机 App（推流 + 预览 + Overlay）
+
+```
+┌──────────────────────────────┐
+│ 📹 预览区(SurfaceView+骨骼)   │  ← Overlay 实时绘制 21 点连线
+│      连接状态 ●绿/●红         │
+├──────────────────────────────┤
+│ 推流参数: 720p | 30fps | 8M   │
+│ Overlay 显示开关 [✅]          │
+│ 镜像开关        [✅]          │
+│ [▶ 开始推流]  [⏹ 停止]        │
+├──────────────────────────────┤
+│ 状态: 延迟 32ms | FPS 30      │  ← 由 PC 心跳回传
+└──────────────────────────────┘
+```
+
+- Camera2 双输出（`SurfaceTexture` 预览 + `MediaCodec input Surface` 编码），零额外拷贝
+- Overlay 用 `SkeletonOverlayView`（自定义 View，`onDraw` 按 PC 回传的 21 点连线段）叠加在预览上
+
+### 9.2 PC 端叠加层
+- 主叠层：圆环 + 注视轨迹拖尾（§8），始终置顶、鼠标透传
+- 调试叠层（可选）：推理视频 + 骨架 + 帧率/延迟 HUD
+
+### 9.3 状态同步
+- PC 每 1s 通过下行通道回传心跳 JSON：`{"type":"heartbeat","delay_ms":32,"fps":30}`，手机端展示
+- 断连处理：手机端指数退避重连（继承文档 §8.3）；PC 端超时 3s 判定离线，自动隐藏叠层
+
+---
+
+## 10. 分阶段开发计划
+
 ```mermaid
 gantt
-    title GestureMouse 寮€鍙戣鍒掞紙PC 绔帹鐞?+ ADB 鎺ㄦ祦鐗堬級
+    title GestureMouse 开发计划（PC 端推理 + ADB 推流版）
     dateFormat YYYY-MM-DD
     axisFormat %m-%d
-    section 闃舵0 鏈€灏忛棴鐜獙璇?    璺戦€氭渶灏忛棴鐜?鎺ㄦ祦鈫掕В鐮佲啋鎺ㄧ悊鈫掔Щ鍔?鍦嗙幆) :2026-08-03, 1d
-    ADB forward/reverse 杩為€氶獙璇?:2026-08-03, 2d
-    MediaPipe PC 21鐐硅瘑鍒獙璇?:2026-08-03, 2d
-    section 闃舵1 瑙嗛閾捐矾
-    鎵嬫満 Camera2+MediaCodec 鎺ㄦ祦 :2026-08-05, 4d
-    PC PyAV 瑙ｇ爜绠＄嚎 :2026-08-06, 4d
-    闃舵1楠屾敹:甯х巼/寤惰繜杈炬爣 :milestone, 2026-08-10
-    section 闃舵2 鎺ㄧ悊涓庢槧灏?    MediaPipe 鎺ュ叆+鍏抽敭鐐瑰洖浼?:2026-08-11, 4d
-    鍧愭爣鏄犲皠+骞虫粦+姝诲尯+姣斾緥閫傞厤 :2026-08-12, 4d
-    鎵嬫満 Overlay 楠ㄩ娓叉煋 :2026-08-13, 4d
-    section 闃舵3 榧犳爣涓庣姸鎬佹満
-    榧犳爣娉ㄥ叆(绉诲姩/鐐瑰嚮/鎷栨嫿/婊氬姩) :2026-08-17, 3d
-    鎵嬪娍鐘舵€佹満+瀹归敊鏈哄埗 :2026-08-18, 4d
-    鑷畾涔夋槧灏?JSON 閰嶇疆 :2026-08-20, 2d
-    section 闃舵4 鎷栧熬娓叉煋
-    鍦嗙幆+娑熸吉+娉ㄨ杞ㄨ抗鎷栧熬 :2026-08-24, 4d
-    鎷栧熬鍙傛暟鍖栦笌璋冭瘯绐楀彛 :2026-08-26, 3d
-    section 闃舵5 鑱旇皟涓庝氦浠?    绔埌绔仈璋?寤惰繜浼樺寲 :2026-08-28, 4d
-    鎬ц兘/娓╁害/鏂繛浼樺寲 :2026-08-30, 3d
-    閮ㄧ讲鏂囨。+浣跨敤鎵嬪唽+寮€婧愭暣鐞?:2026-09-01, 2d
+    section 阶段0 最小闭环验证
+    跑通最小闭环(推流→解码→推理→移动+圆环) :2026-08-03, 1d
+    ADB forward/reverse 连通验证 :2026-08-03, 2d
+    MediaPipe PC 21点识别验证 :2026-08-03, 2d
+    section 阶段1 视频链路
+    手机 Camera2+MediaCodec 推流 :2026-08-05, 4d
+    PC PyAV 解码管线 :2026-08-06, 4d
+    阶段1验收:帧率/延迟达标 :milestone, 2026-08-10
+    section 阶段2 推理与映射
+    MediaPipe 接入+关键点回传 :2026-08-11, 4d
+    坐标映射+平滑+死区+比例适配 :2026-08-12, 4d
+    手机 Overlay 骨骼渲染 :2026-08-13, 4d
+    section 阶段3 鼠标与状态机
+    鼠标注入(移动/点击/拖拽/滚动) :2026-08-17, 3d
+    手势状态机+容错机制 :2026-08-18, 4d
+    自定义映射 JSON 配置 :2026-08-20, 2d
+    section 阶段4 拖尾渲染
+    圆环+涟漪+注视轨迹拖尾 :2026-08-24, 4d
+    拖尾参数化与调试窗口 :2026-08-26, 3d
+    section 阶段5 联调与交付
+    端到端联调+延迟优化 :2026-08-28, 4d
+    性能/温度/断连优化 :2026-08-30, 3d
+    部署文档+使用手册+开源整理 :2026-09-01, 2d
 ```
 
-**姣忛樁娈甸獙鏀舵爣鍑?*锛?- **闃舵0**锛氭渶灏忛棴鐜?1 澶╁唴璺戦€氾紙鎵嬫満鎺ㄦ祦 鈫?PC 瑙ｇ爜 鈫?MediaPipe 鈫?榧犳爣绉诲姩 + 鍦嗙幆娓叉煋锛夛紱
-  ADB 鍙屽悜闅ч亾鏁版嵁寰€杩?<5ms锛汸C 绔憚鍍忓ご甯ц瘑鍒?21 鐐规垚鍔燂紱閫忔槑绐楀彛閫忎紶鐐瑰嚮姝ｅ父
-- **闃舵1**锛氭墜鏈烘帹娴?30fps锛孭C 瑙ｇ爜绔埌绔棰戝欢杩?鈮?0ms锛岀敾闈㈡棤鑺卞睆
-- **闃舵2**锛氬叧閿偣鍥炰紶鍚庢墜鏈?Overlay 瀹炴椂璺熸墜锛涘厜鏍囩Щ鍔ㄦ柟鍚戞纭紙鍚暅鍍忔牎姝ｏ級
-- **闃舵3**锛? 绉嶆墜鍔挎槧灏勫叏閮ㄥ彲鐢紝璇Е鐜?<5%锛堣繛缁搷浣?100 娆＄粺璁★級
-- **闃舵4**锛氭嫋灏炬祦鍔ㄣ€佹秷鏁ｃ€佸弬鏁拌皟鏁村疄鏃剁敓鏁堬紱鍦嗙幆骞虫粦璺熸墜鏃犺烦鍙?- **闃舵5**锛氱鍒扮寤惰繜 鈮?0ms锛?*鏂綉鐘舵€佷笅鍏ㄩ摼璺彲鐢?*锛涜繛缁繍琛?30 鍒嗛挓鎵嬫満娓╁害 鈮?5掳C锛?  鏂囨。涓庡紑婧愮墿鏂欓綈澶?
+**每阶段验收标准**：
+- **阶段0**：最小闭环 1 天内跑通（手机推流 → PC 解码 → MediaPipe → 鼠标移动 + 圆环渲染）；
+  ADB 双向隧道数据往返 <5ms；PC 端摄像头帧识别 21 点成功；透明窗口透传点击正常
+- **阶段1**：手机推流 30fps，PC 解码端到端视频延迟 ≤50ms，画面无花屏
+- **阶段2**：关键点回传后手机 Overlay 实时跟手；光标移动方向正确（含镜像校正）
+- **阶段3**：7 种手势映射全部可用，误触率 <5%（连续操作 100 次统计）
+- **阶段4**：拖尾流动、消散、参数调整实时生效；圆环平滑跟手无跳变
+- **阶段5**：端到端延迟 ≤80ms；**断网状态下全链路可用**；连续运行 30 分钟手机温度 ≤45°C；
+  文档与开源物料齐备
+
 ---
 
-## 11. 鍏抽敭鎶€鏈闄╀笌楠岃瘉鏂规硶
+## 11. 关键技术风险与验证方法
 
-### 11.1 椋庨櫓鐭╅樀
+### 11.1 风险矩阵
 
-| 椋庨櫓椤?| 姒傜巼 | 褰卞搷 | 缂撹В鎺柦 |
+| 风险项 | 概率 | 影响 | 缓解措施 |
 |---|---|---|---|
-| H.264 娴佽В鐮佽姳灞忥紙SPS/PPS/鍏抽敭甯т涪澶憋級 | 涓?| 楂?| 鏂祦鍚庨噸寤鸿繛鎺ワ紱缂栫爜绔瘡 1s 鎻?I 甯э紱瑙ｇ爜绔蹇嶄涪甯?|
-| MediaCodec 鍚勬満鍨嬪欢杩?鍙傛暟宸紓 | 涓?| 涓?| 鍙傛暟闄嶇骇锛堥檷鍒嗚鲸鐜?鐮佺巼锛夛紱Baseline profile 鍏滃簳 |
-| MediaPipe PC 鎺ㄧ悊寤惰繜瓒呴绠?| 涓?| 涓?| GPU delegate / 杈撳叆闄?480p锛涙祦姘寸嚎骞惰 |
-| PyQt6 閫忔槑绐楀彛鎬ц兘/鍏煎 | 涓?| 涓?| 鍒嗗眰绐楀彛 + 灞€閮?update锛涗綆绔満闄嶅抚娓叉煋 |
-| 鍓嶇疆鎽勫儚澶撮暅鍍?鏃嬭浆瀵艰嚧鏂瑰悜閿欎贡 | 楂?| 楂?| 鍥哄畾娴嬭瘯鐭╅樀锛堝父瑙佹満鍨嬮€愰」楠岃瘉锛夛紱鍙傛暟鍖栨棆鍚?|
-| 鎵嬫満杩囩儹闄嶉 | 涓?| 涓?| 娓╂帶闄嶅抚/闄嶇爜鐜囷紱鎻愮ず鏁ｇ儹 |
-| adb 澶氳澶?绔彛鍐茬獊 | 浣?| 涓?| 鎸囧畾 serial锛涚鍙ｅ彲閰?|
-| 鍙嶄綔寮婃娴嬶紙LLMHF_INJECTED锛?| 浣?| 楂?| 椤圭洰瀹氫綅杈呭姪杈撳叆锛岀鐢ㄦ父鎴忓満鏅?|
+| H.264 流解码花屏（SPS/PPS/关键帧丢失） | 中 | 高 | 断流后重建连接；编码端每 1s 插 I 帧；解码端容忍丢帧 |
+| MediaCodec 各机型延迟/参数差异 | 中 | 中 | 参数降级（降分辨率/码率）；Baseline profile 兜底 |
+| MediaPipe PC 推理延迟超预算 | 中 | 中 | GPU delegate / 输入降 480p；流水线并行 |
+| PyQt6 透明窗口性能/兼容 | 中 | 中 | 分层窗口 + 局部 update；低端机降帧渲染 |
+| 前置摄像头镜像/旋转导致方向错乱 | 高 | 高 | 固定测试矩阵（常见机型逐项验证）；参数化旋向 |
+| 手机过热降频 | 中 | 中 | 温控降帧/降码率；提示散热 |
+| adb 多设备/端口冲突 | 低 | 中 | 指定 serial；端口可配 |
+| 反作弊检测（LLMHF_INJECTED） | 低 | 高 | 项目定位辅助输入，禁用游戏场景 |
 
-### 11.2 楠岃瘉鏂规硶
+### 11.2 验证方法
 
-| 鎸囨爣 | 鐩爣 | 鏂规硶 |
+| 指标 | 目标 | 方法 |
 |---|---|---|
-| 瑙嗛閾捐矾寤惰繜 | 鈮?0ms | 鎵嬫満绔敞鍏ユ绉掓椂闂存埑锛孭C 瑙ｇ爜绔樊鍊肩粺璁?|
-| 绔埌绔欢杩?| 鈮?0ms | 鎵嬫満绔珮绮惧害鏃堕棿鎴?+ PC 渚ф祦姘寸嚎鎵撶偣姹囨€?|
-| 绋冲畾甯х巼 | 鈮?0fps 杩炵画 30min | 鎵嬫満/PC 鍙岀 FPS 鏃ュ織 |
-| 鍏夋爣绮惧害 | 缃戞牸鏍囧畾璇樊 <2% 灞忓 | 鎵撳嵃妫嬬洏鏍兼爣瀹氬浘锛岄€愭牸楠岃瘉鏄犲皠 |
-| 鎵嬪娍璇Е鐜?| <5% | 100 娆″惊鐜搷浣滅粺璁?|
-| 鎷栧熬瑙嗚 | 鑷劧娴佸姩銆佹棤鏂偣 | 涓昏楠屾敹 + 鎱㈠姩浣滃綍鍍忓鏍?|
-| 娓╁害 | 鈮?5掳C@30min | 鎵嬫満娓╁害鐩戞帶 |
-| 绾湰鍦伴獙璇?| 鏂綉鍙敤 | 鏂紑缃戠粶鍏ㄩ摼璺搷浣滈獙璇?|
+| 视频链路延迟 | ≤50ms | 手机端注入毫秒时间戳，PC 解码端差值统计 |
+| 端到端延迟 | ≤80ms | 手机端高精度时间戳 + PC 侧流水线打点汇总 |
+| 稳定帧率 | ≥30fps 连续 30min | 手机/PC 双端 FPS 日志 |
+| 光标精度 | 网格标定误差 <2% 屏宽 | 打印棋盘格标定图，逐格验证映射 |
+| 手势误触率 | <5% | 100 次循环操作统计 |
+| 拖尾视觉 | 自然流动、无断点 | 主观验收 + 慢动作录像复核 |
+| 温度 | ≤45°C@30min | 手机温度监控 |
+| 纯本地验证 | 断网可用 | 断开网络全链路操作验证 |
 
 ---
 
-## 12. 璁稿彲璇佷笌寮€婧愮瓥鐣?
-### 12.1 渚濊禆璁稿彲姹囨€?
-| 渚濊禆 | 鐗堟湰 | 鐢ㄩ€?| 璁稿彲 |
+## 12. 许可证与开源策略
+
+### 12.1 依赖许可汇总
+
+| 依赖 | 版本 | 用途 | 许可 |
 |---|---|---|---|
-| MediaPipe Tasks Vision | 0.10.x | 鎵嬪娍璇嗗埆 | Apache 2.0 |
-| PyAV锛團Fmpeg 缁戝畾锛?| 13.x | 瑙嗛瑙ｇ爜 | LGPL-2.1 |
-| PyQt6 | 6.x | 鎷栧熬娓叉煋 | GPL-3.0 |
-| pynput | 1.7+ | 榧犳爣鎺у埗 | LGPL-3.0 |
-| Camera2 / MediaCodec / Kotlin | SDK | 鎺ㄦ祦涓?UI | Apache 2.0 |
+| MediaPipe Tasks Vision | 0.10.x | 手势识别 | Apache 2.0 |
+| PyAV（FFmpeg 绑定） | 13.x | 视频解码 | LGPL-2.1 |
+| PyQt6 | 6.x | 拖尾渲染 | GPL-3.0 |
+| pynput | 1.7+ | 鼠标控制 | LGPL-3.0 |
+| Camera2 / MediaCodec / Kotlin | SDK | 推流与 UI | Apache 2.0 |
 
-> 璇存槑锛氭湰椤圭洰涓哄紑婧愰」鐩紝PyQt6 鐨?GPL-3.0 璁稿彲涓庨」鐩紑婧愭棤鍐茬獊锛涜嫢鏈潵甯屾湜渚濊禆鏇村鏉撅紝
-> 鍙钩鏇夸负 API 鍏煎鐨?**PySide6锛圠GPL锛?*銆?
-### 12.2 椤圭洰寮€婧愮瓥鐣?
-- **椤圭洰璁稿彲璇?*锛氬缓璁?**MIT**锛堟垨 Apache 2.0锛夛紝涓庣幇鏈?GitHub 椤圭洰褰㈡垚宸紓鍖栵紝濉ˉ
-  "鍒嗗竷寮忔墜鍔挎帶鍒?寮€婧愮敓鎬佺┖鐧?- **鎺ㄦ祦鍗忚鑷爺**锛氫粎鍊熼壌 scrcpy 鍗忚璁捐鎬濊矾锛屼笉寮曠敤鍏朵唬鐮侊紝閬垮厤 GPL 浼犳煋锛屼繚鎸?  椤圭洰璁稿彲璇佸共鍑€
-- **寮€婧愪氦浠樼墿**锛堥樁娈?5 浜у嚭锛夛細
-  - 浠撳簱缁撴瀯锛歚android-app/`銆乣pc/`銆乣config/`銆乣docs/`
-  - `README.md`锛氬揩閫熼儴缃诧紙鐢佃剳绔?5 鍒嗛挓 + 鎵嬫満绔紪璇戞寚寮曪級
-  - `requirements.txt`锛氫緷璧栨竻鍗?  - 浣跨敤鎵嬪唽 + 甯歌闂锛堢户鎵块檮褰?A 鎺掓煡娓呭崟锛?  - `LICENSE`
+> 说明：本项目为开源项目，PyQt6 的 GPL-3.0 许可与项目开源无冲突；若未来希望依赖更宽松，
+> 可平替为 API 兼容的 **PySide6（LGPL）**。
+
+### 12.2 项目开源策略
+
+- **项目许可证**：建议 **MIT**（或 Apache 2.0），与现有 GitHub 项目形成差异化，填补
+  "分布式手势控制"开源生态空白
+- **推流协议自研**：仅借鉴 scrcpy 协议设计思路，不引用其代码，避免 GPL 传染，保持
+  项目许可证干净
+- **开源交付物**（阶段 5 产出）：
+  - 仓库结构：`android-app/`、`pc/`、`config/`、`docs/`
+  - `README.md`：快速部署（电脑端 5 分钟 + 手机端编译指引）
+  - `requirements.txt`：依赖清单
+  - 使用手册 + 常见问题（继承附录 A 排查清单）
+  - `LICENSE`
 
 ---
 
-## 13. 鎶€鏈爤娓呭崟
+## 13. 技术栈清单
 
-| 绔?| 缁勪欢 | 鐗堟湰 | 璁稿彲 |
+| 端 | 组件 | 版本 | 许可 |
 |---|---|---|---|
 | Android | Kotlin / Camera2 / MediaCodec | minSdk 26, target 34 | Apache 2.0 |
-| Android | Jetpack Compose / LocalServerSocket | 闅?Android Studio | Apache 2.0 |
+| Android | Jetpack Compose / LocalServerSocket | 随 Android Studio | Apache 2.0 |
 | PC | Python | 3.8-3.12 | PSF |
-| PC | mediapipe锛圱asks锛?| 0.10.x | Apache 2.0 |
+| PC | mediapipe（Tasks） | 0.10.x | Apache 2.0 |
 | PC | PyAV | 13.x | LGPL-2.1 |
 | PC | PyQt6 | 6.x | GPL-3.0 |
 | PC | pynput | 1.7+ | LGPL-3.0 |
 
 ---
 
-%% 鐗堟湰鍘嗗彶 %%
+%% 版本历史 %%
 %%
- v1.0 - 鍒濆鐗堟湰锛氬熀浜庝袱浠借皟鐮旀枃妗?+ 閫夊瀷纭锛圥C 绔帹鐞?/ ADB 鎺ㄦ祦 / PyQt6 鎷栧熬娓叉煋锛夛紝
-       瀹氫綅涓虹函鏈湴銆侀潪鍟嗕笟銆佸彲寮€婧愮殑鎶€鏈彲琛屾€ф帰绱紙POC demo锛?%%
+ v1.0 - 初始版本：基于两份调研文档 + 选型确认（PC 端推理 / ADB 推流 / PyQt6 拖尾渲染），
+       定位为纯本地、非商业、可开源的技术可行性探索（POC demo）
+%%

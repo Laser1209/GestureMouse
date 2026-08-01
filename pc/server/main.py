@@ -77,6 +77,10 @@ def apply_action(mouse, act):
         mouse.right_click()
     elif kind == "double_click":
         mouse.double_click()
+    elif kind == "press":
+        mouse.press(act[1])
+    elif kind == "release":
+        mouse.release(act[1])
     elif kind == "drag_start":
         mouse.drag_start()
     elif kind == "drag_move":
@@ -85,6 +89,15 @@ def apply_action(mouse, act):
         mouse.drag_end()
     elif kind == "scroll":
         mouse.scroll(act[1], act[2])
+
+
+def open_metrics(path):
+    if not path:
+        return None
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    f = open(path, "w", encoding="utf-8", newline="")
+    f.write("wall_ms,source_ts_ms,proc_ms,present,gesture,state,cursor_x,cursor_y,actions\n")
+    return f
 
 
 def main():
@@ -107,6 +120,8 @@ def main():
                     help="水平镜像画面（默认关闭，前摄不镜像）")
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--frames", type=int, default=0)
+    ap.add_argument("--metrics-out", default=None,
+                    help="写入逐帧指标 CSV，用于稳定性/延迟/连续性测试")
     args = ap.parse_args()
 
     gmap_cfg = load_configs(args.config_dir)
@@ -143,6 +158,7 @@ def main():
 
     tracker = HandTracker(safe_model_path(args.model))
     mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
+    metrics = open_metrics(args.metrics_out)
     ks = KeypointServer(args.keypoint_port)
     ks.start()
     state = CursorState()
@@ -158,6 +174,7 @@ def main():
                 ok, frame, ts = source.read()
                 if not ok:
                     break
+                frame_t0 = time.perf_counter()
                 if rotation:
                     frame = rotate_cw(frame, rotation)
                 if mirror:
@@ -166,13 +183,22 @@ def main():
                 if hr.present:
                     hands += 1
                 out = mapper.process(hr)
+                proc_ms = (time.perf_counter() - frame_t0) * 1000.0
+                # 动作必须先于 cursor 判断执行：无手时也有释放动作需要送达
+                if mouse is not None:
+                    for act in out.actions:
+                        apply_action(mouse, act)
                 if out.cursor is not None:
                     state.update(out.cursor)
-                    if mouse is not None:
-                        for act in out.actions:
-                            apply_action(mouse, act)
                 if out.keypoints:
                     ks.push(out.keypoints)
+                if metrics is not None:
+                    cx, cy = out.cursor if out.cursor is not None else ("", "")
+                    acts = ";".join(a[0] for a in out.actions)
+                    metrics.write(
+                        f"{time.time() * 1000:.0f},{ts:.0f},{proc_ms:.2f},{int(hr.present)},"
+                        f"{out.gesture_label},{mapper.state},{cx},{cy},{acts}\n"
+                    )
                 frames += 1
                 total_frames += 1
                 elapsed = time.monotonic() - t0
@@ -198,6 +224,18 @@ def main():
             time.sleep(1.0)
             ks.push({"type": "heartbeat", "delay_ms": 0, "fps": 0})
 
+    def stdin_watch():
+        # 仅在交互式终端且 stdin 有效时等待 Enter；
+        # 后台/重定向启动或 stdin 已 EOF 时跳过，避免进程立即退出
+        try:
+            if not sys.stdin.isatty():
+                return
+            if sys.stdin.read(1) == "":
+                return
+        except Exception:
+            return
+        stop.set()
+
     if not args.headless:
         from PyQt6.QtWidgets import QApplication
 
@@ -209,7 +247,7 @@ def main():
         threading.Thread(target=worker, daemon=True).start()
         threading.Thread(target=heartbeat, daemon=True).start()
         print("按 Enter 或 Ctrl+C 退出")
-        threading.Thread(target=lambda: sys.stdin.read(1) or stop.set(), daemon=True).start()
+        threading.Thread(target=stdin_watch, daemon=True).start()
         app.exec()
     else:
         threading.Thread(target=worker, daemon=True).start()
@@ -222,6 +260,8 @@ def main():
     if adb is not None:
         adb.cleanup()
     ks.stop()
+    if metrics is not None:
+        metrics.close()
     print("已退出")
 
 

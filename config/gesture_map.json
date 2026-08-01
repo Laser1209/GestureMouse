@@ -1,12 +1,18 @@
 {
   "control_point": 8,
+  "control_strategy": "palm_finger",
   "mapping_mode": "absolute",
   "smoothing_alpha": 0.6,
+  "position_alpha": 0.55,
   "dead_zone": 0.008,
   "rel_gain": 2.0,
   "mirror_x": true,
   "abs_gain": 1.8,
   "point_hold_frames": 5,
+  "finger_confirm_frames": 4,
+  "click_cooldown_ms": 450,
+  "scroll_interval_ms": 80,
+  "finger_extend_ratio": 1.12,
   "gesture_map": {
     "Pointing_Up": { "action": "move", "enabled": true },
     "pinch": {
