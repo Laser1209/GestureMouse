@@ -125,6 +125,8 @@ class GestureMapper:
         gesture = hr.gesture
         now = hr.ts_ms
         out.gesture_label = gesture or "unknown"
+        if len(lms) <= self._cp:
+            return out
         pinched = self._pinch_dist(lms) < self._gmap["pinch"]["enter"]
         unpinched = self._pinch_dist(lms) > self._gmap["pinch"]["exit"]
 

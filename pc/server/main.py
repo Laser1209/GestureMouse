@@ -22,6 +22,20 @@ from cursor_state import CursorState
 from gaze_overlay import GazeOverlay
 
 
+import numpy as np
+
+
+def rotate_cw(frame, deg):
+    deg = deg % 360
+    if deg == 90:
+        return np.rot90(frame, k=-1)
+    if deg == 180:
+        return np.rot90(frame, k=2)
+    if deg == 270:
+        return np.rot90(frame, k=1)
+    return frame
+
+
 def screen_size():
     w = ctypes.windll.user32.GetSystemMetrics(0)
     h = ctypes.windll.user32.GetSystemMetrics(1)
@@ -89,6 +103,8 @@ def main():
     ap.add_argument("--stream-port", type=int, default=27183)
     ap.add_argument("--no-overlay", action="store_true")
     ap.add_argument("--no-mouse", action="store_true")
+    ap.add_argument("--mirror", action="store_true",
+                    help="水平镜像画面（默认关闭，前摄不镜像）")
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--frames", type=int, default=0)
     args = ap.parse_args()
@@ -105,6 +121,7 @@ def main():
             print("未检测到连接的设备，请通过 USB 连接手机并开启 USB 调试")
             sys.exit(1)
         print(f"已连接设备: {devs}")
+        adb.reverse(args.keypoint_port, args.keypoint_port)
 
     source = create_source(
         args.source, adb=adb, video_path=args.video, camera_index=args.camera
@@ -112,12 +129,17 @@ def main():
     source.start()
     if hasattr(source, "info") and source.info:
         fw, fh = source.info["width"], source.info["height"]
+        rotation = source.info.get("rotation", 0)
     else:
         import cv2
 
         fw = int(source._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         fh = int(source._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    print(f"视频源就绪: {args.source} {fw}x{fh}  屏幕: {sw}x{sh}")
+        rotation = 0
+    mirror = args.mirror
+    if rotation in (90, 270):
+        fw, fh = fh, fw
+    print(f"视频源就绪: {args.source} {fw}x{fh}  屏幕: {sw}x{sh}  旋转: {rotation}°  镜像: {mirror}")
 
     tracker = HandTracker(safe_model_path(args.model))
     mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
@@ -127,39 +149,49 @@ def main():
     stop = threading.Event()
 
     def worker():
-        frames = 0
-        hands = 0
-        t0 = time.monotonic()
-        while not stop.is_set():
-            ok, frame, ts = source.read()
-            if not ok:
-                break
-            hr = tracker.process(frame, ts)
-            if hr.present:
-                hands += 1
-            out = mapper.process(hr)
-            if out.cursor is not None:
-                state.update(out.cursor)
-                if mouse is not None:
-                    for act in out.actions:
-                        apply_action(mouse, act)
-            if out.keypoints:
-                ks.push(out.keypoints)
-            frames += 1
-            elapsed = time.monotonic() - t0
-            if elapsed >= 1.0:
-                rate = frames / elapsed
-                det = hands / max(frames, 1) * 100
-                print(
-                    f"FPS={rate:.1f} 手势={out.gesture_label} "
-                    f"状态={mapper.state} 检测率={det:.0f}%"
-                )
-                frames = 0
-                hands = 0
-                t0 = time.monotonic()
-            if args.frames and frames >= args.frames:
-                break
-        stop.set()
+        try:
+            frames = 0
+            total_frames = 0
+            hands = 0
+            t0 = time.monotonic()
+            while not stop.is_set():
+                ok, frame, ts = source.read()
+                if not ok:
+                    break
+                if rotation:
+                    frame = rotate_cw(frame, rotation)
+                if mirror:
+                    frame = frame[:, ::-1, :]
+                hr = tracker.process(frame, ts)
+                if hr.present:
+                    hands += 1
+                out = mapper.process(hr)
+                if out.cursor is not None:
+                    state.update(out.cursor)
+                    if mouse is not None:
+                        for act in out.actions:
+                            apply_action(mouse, act)
+                if out.keypoints:
+                    ks.push(out.keypoints)
+                frames += 1
+                total_frames += 1
+                elapsed = time.monotonic() - t0
+                if elapsed >= 1.0:
+                    rate = frames / elapsed
+                    det = hands / max(frames, 1) * 100
+                    print(
+                        f"FPS={rate:.1f} 手势={out.gesture_label} "
+                        f"状态={mapper.state} 检测率={det:.0f}%"
+                    )
+                    frames = 0
+                    hands = 0
+                    t0 = time.monotonic()
+                if args.frames and total_frames >= args.frames:
+                    break
+        except Exception as e:
+            print(f"worker 异常: {e}")
+        finally:
+            stop.set()
 
     def heartbeat():
         while not stop.is_set():

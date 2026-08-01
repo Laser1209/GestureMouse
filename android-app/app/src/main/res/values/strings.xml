@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GestureMouse</string>
+    <string name="app_title">手势控制鼠标</string>
+    <string name="btn_start">开始推流</string>
+    <string name="status_idle">未启动</string>
+    <string name="side_status_label">连接状态</string>
+    <string name="side_legend_label">手势说明</string>
+    <string name="side_legend">☝️ 食指上指 — 移动鼠标\n🤏 捏合 — 左键 / 拖拽\n✌️ 胜利 — 右键\n🤛 握拳 — 双击\n👍 点赞 — 向上滚动\n👎 点踩 — 向下滚动\n🖐️ 手掌 — 忽略</string>
+</resources>

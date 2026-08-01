@@ -29,15 +29,27 @@ class AdbTunnel:
         if self.adb is None:
             raise RuntimeError("未找到 adb，请安装 Android SDK Platform-Tools")
 
-    def _run(self, *args):
+    def _run(self, *args, timeout=10):
         cmd = [self.adb]
         if self.serial:
             cmd += ["-s", self.serial]
         cmd += list(args)
-        return subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            return subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired:
+            return type("_R", (), {"stdout": "", "returncode": 124})()
 
     def forward(self, local, remote):
         return self._run("forward", f"tcp:{local}", f"tcp:{remote}")
+
+    def forward_localabstract(self, local, name):
+        return self._run("forward", f"tcp:{local}", f"localabstract:{name}")
 
     def reverse(self, remote, local):
         return self._run("reverse", f"tcp:{remote}", f"tcp:{local}")

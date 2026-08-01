@@ -38,11 +38,15 @@ class HandTracker:
         cat = res.gestures[0][0]
         name = cat.category_name
         conf = cat.score
+        lms = [(p.x, p.y, p.z) for p in res.hand_landmarks[0]]
         if conf < self._min_conf:
             return HandResult(
-                present=True, gesture="", confidence=conf, ts_ms=ts_ms
+                present=True,
+                landmarks=lms,
+                gesture="",
+                confidence=conf,
+                ts_ms=ts_ms,
             )
-        lms = [(p.x, p.y, p.z) for p in res.hand_landmarks[0]]
         return HandResult(
             present=True,
             landmarks=lms,
