@@ -119,10 +119,17 @@ def main():
     ap.add_argument("--mirror", action="store_true",
                     help="水平镜像画面（默认关闭，前摄不镜像）")
     ap.add_argument("--headless", action="store_true")
+    ap.add_argument("--show-window", action="store_true",
+                    help="显示视频画面+骨骼网格窗口（调试用，与 --headless 互斥）")
     ap.add_argument("--frames", type=int, default=0)
     ap.add_argument("--metrics-out", default=None,
                     help="写入逐帧指标 CSV，用于稳定性/延迟/连续性测试")
     args = ap.parse_args()
+
+    if args.headless and args.show_window:
+        print("--headless 与 --show-window 互斥：headless 模式不创建窗口",
+              file=sys.stderr)
+        sys.exit(2)
 
     gmap_cfg = load_configs(args.config_dir)
     sw, sh = screen_size()
@@ -162,9 +169,11 @@ def main():
     ks = KeypointServer(args.keypoint_port)
     ks.start()
     state = CursorState()
+    video_window = None
     stop = threading.Event()
 
     def worker():
+        nonlocal video_window
         try:
             frames = 0
             total_frames = 0
@@ -192,6 +201,12 @@ def main():
                     state.update(out.cursor)
                 if out.keypoints:
                     ks.push(out.keypoints)
+                if video_window is not None:
+                    try:
+                        video_window.update_signal.emit(frame, out.keypoints)
+                    except RuntimeError:
+                        # 窗口已被用户关闭销毁，停止投递
+                        video_window = None
                 if metrics is not None:
                     cx, cy = out.cursor if out.cursor is not None else ("", "")
                     acts = ";".join(a[0] for a in out.actions)
@@ -244,6 +259,11 @@ def main():
             os.path.join(args.config_dir, "overlay.json"), state, stop
         )
         overlay.show()
+        if args.show_window:
+            from video_window import VideoWindow
+
+            video_window = VideoWindow()
+            video_window.show()
         threading.Thread(target=worker, daemon=True).start()
         threading.Thread(target=heartbeat, daemon=True).start()
         print("按 Enter 或 Ctrl+C 退出")
