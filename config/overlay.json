@@ -1,0 +1,16 @@
+{
+  "ring_radius": 28,
+  "ring_color": [0, 191, 255],
+  "ring_width": 3,
+  "ripple": true,
+  "ripple_rings": 5,
+  "ripple_time": 0.6,
+  "trail_color_start": [0, 191, 255],
+  "trail_color_end": [180, 105, 255],
+  "trail_width": 6,
+  "decay_time": 0.7,
+  "pulse_speed": 4.0,
+  "pulse_radius": 4,
+  "pulse_alpha": 180,
+  "fps": 60
+}

@@ -1,0 +1,23 @@
+{
+  "control_point": 8,
+  "mapping_mode": "absolute",
+  "smoothing_alpha": 0.6,
+  "dead_zone": 0.008,
+  "rel_gain": 2.0,
+  "gesture_map": {
+    "Pointing_Up": { "action": "move", "enabled": true },
+    "pinch": {
+      "action": "click",
+      "button": "left",
+      "enter": 0.08,
+      "exit": 0.12,
+      "drag_hold_ms": 300,
+      "enabled": true
+    },
+    "Victory": { "action": "right_click", "confirm_frames": 3, "enabled": true },
+    "Closed_Fist": { "action": "double_click", "confirm_frames": 3, "enabled": true },
+    "Open_Palm": { "action": "ignore", "enabled": true },
+    "Thumb_Up": { "action": "scroll", "dy": -3, "interval_ms": 60, "enabled": true },
+    "Thumb_Down": { "action": "scroll", "dy": 3, "interval_ms": 60, "enabled": true }
+  }
+}

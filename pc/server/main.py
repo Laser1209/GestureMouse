@@ -1,0 +1,197 @@
+import argparse
+import ctypes
+import json
+import os
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SERVER = os.path.join(ROOT, "server")
+OVERLAY = os.path.join(ROOT, "overlay")
+sys.path.insert(0, SERVER)
+sys.path.insert(0, OVERLAY)
+
+from adb_tunnel import AdbTunnel
+from video_decoder import create_source
+from hand_tracker import HandTracker
+from gesture_mapper import GestureMapper
+from mouse_controller import MouseController
+from keypoint_server import KeypointServer
+from cursor_state import CursorState
+from gaze_overlay import GazeOverlay
+
+
+def screen_size():
+    w = ctypes.windll.user32.GetSystemMetrics(0)
+    h = ctypes.windll.user32.GetSystemMetrics(1)
+    return w, h
+
+
+def load_configs(config_dir):
+    with open(os.path.join(config_dir, "gesture_map.json"), encoding="utf-8") as f:
+        gmap = json.load(f)
+    return gmap
+
+
+def safe_model_path(path):
+    import shutil
+
+    path = os.path.abspath(path)
+    try:
+        path.encode("ascii")
+        return path
+    except UnicodeEncodeError:
+        pass
+    dst = os.path.join(
+        os.environ.get("TEMP", "."), "gesturemouse_models", "gesture_recognizer.task"
+    )
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if not os.path.exists(dst) or os.path.getmtime(path) != os.path.getmtime(dst):
+        shutil.copy2(path, dst)
+    print(f"模型路径含非 ASCII 字符，已复制至临时目录: {dst}")
+    return dst
+
+
+def apply_action(mouse, act):
+    kind = act[0]
+    if kind == "move":
+        mouse.move(act[1], act[2])
+    elif kind == "click":
+        mouse.click(act[1])
+    elif kind == "right_click":
+        mouse.right_click()
+    elif kind == "double_click":
+        mouse.double_click()
+    elif kind == "drag_start":
+        mouse.drag_start()
+    elif kind == "drag_move":
+        mouse.drag_move(act[1], act[2])
+    elif kind == "drag_end":
+        mouse.drag_end()
+    elif kind == "scroll":
+        mouse.scroll(act[1], act[2])
+
+
+def main():
+    default_config = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "..", "config"
+    )
+    default_model = os.path.join(SERVER, "..", "models", "gesture_recognizer.task")
+    ap = argparse.ArgumentParser(description="GestureMouse PC Server")
+    ap.add_argument("--source", choices=["adb", "webcam", "video"], default="webcam")
+    ap.add_argument("--video", default=None)
+    ap.add_argument("--camera", type=int, default=0)
+    ap.add_argument("--serial", default=None)
+    ap.add_argument("--config-dir", default=default_config)
+    ap.add_argument("--model", default=default_model)
+    ap.add_argument("--keypoint-port", type=int, default=5100)
+    ap.add_argument("--stream-port", type=int, default=27183)
+    ap.add_argument("--no-overlay", action="store_true")
+    ap.add_argument("--no-mouse", action="store_true")
+    ap.add_argument("--headless", action="store_true")
+    ap.add_argument("--frames", type=int, default=0)
+    args = ap.parse_args()
+
+    gmap_cfg = load_configs(args.config_dir)
+    sw, sh = screen_size()
+    mouse = None if args.no_mouse else MouseController()
+
+    adb = None
+    if args.source == "adb":
+        adb = AdbTunnel(serial=args.serial)
+        devs = adb.devices()
+        if not devs:
+            print("未检测到连接的设备，请通过 USB 连接手机并开启 USB 调试")
+            sys.exit(1)
+        print(f"已连接设备: {devs}")
+
+    source = create_source(
+        args.source, adb=adb, video_path=args.video, camera_index=args.camera
+    )
+    source.start()
+    if hasattr(source, "info") and source.info:
+        fw, fh = source.info["width"], source.info["height"]
+    else:
+        import cv2
+
+        fw = int(source._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        fh = int(source._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    print(f"视频源就绪: {args.source} {fw}x{fh}  屏幕: {sw}x{sh}")
+
+    tracker = HandTracker(safe_model_path(args.model))
+    mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
+    ks = KeypointServer(args.keypoint_port)
+    ks.start()
+    state = CursorState()
+    stop = threading.Event()
+
+    def worker():
+        frames = 0
+        hands = 0
+        t0 = time.monotonic()
+        while not stop.is_set():
+            ok, frame, ts = source.read()
+            if not ok:
+                break
+            hr = tracker.process(frame, ts)
+            if hr.present:
+                hands += 1
+            out = mapper.process(hr)
+            if out.cursor is not None:
+                state.update(out.cursor)
+                if mouse is not None:
+                    for act in out.actions:
+                        apply_action(mouse, act)
+            if out.keypoints:
+                ks.push(out.keypoints)
+            frames += 1
+            elapsed = time.monotonic() - t0
+            if elapsed >= 1.0:
+                rate = frames / elapsed
+                det = hands / max(frames, 1) * 100
+                print(
+                    f"FPS={rate:.1f} 手势={out.gesture_label} "
+                    f"状态={mapper.state} 检测率={det:.0f}%"
+                )
+                frames = 0
+                hands = 0
+                t0 = time.monotonic()
+            if args.frames and frames >= args.frames:
+                break
+        stop.set()
+
+    def heartbeat():
+        while not stop.is_set():
+            time.sleep(1.0)
+            ks.push({"type": "heartbeat", "delay_ms": 0, "fps": 0})
+
+    if not args.headless:
+        from PyQt6.QtWidgets import QApplication
+
+        app = QApplication(sys.argv)
+        overlay = GazeOverlay(
+            os.path.join(args.config_dir, "overlay.json"), state, stop
+        )
+        overlay.show()
+        threading.Thread(target=worker, daemon=True).start()
+        threading.Thread(target=heartbeat, daemon=True).start()
+        print("按 Enter 或 Ctrl+C 退出")
+        threading.Thread(target=lambda: sys.stdin.read(1) or stop.set(), daemon=True).start()
+        app.exec()
+    else:
+        threading.Thread(target=worker, daemon=True).start()
+        threading.Thread(target=heartbeat, daemon=True).start()
+        while not stop.is_set():
+            time.sleep(0.2)
+
+    stop.set()
+    source.stop()
+    if adb is not None:
+        adb.cleanup()
+    ks.stop()
+    print("已退出")
+
+
+if __name__ == "__main__":
+    main()
