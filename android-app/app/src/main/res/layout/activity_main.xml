@@ -101,6 +101,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/btn_start" />
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="8dp" />
+
+        <Button
+            android:id="@+id/btn_flip_direction"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="方向: 正向 →"
+            android:backgroundTint="#2E7D32"
+            android:textColor="#FFFFFF" />
     </LinearLayout>
 
 </LinearLayout>

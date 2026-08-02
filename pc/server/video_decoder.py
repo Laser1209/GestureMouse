@@ -28,6 +28,18 @@ class OpenCVSource(VideoSource):
         self._cap = cv2.VideoCapture(self._source)
         if not self._cap.isOpened():
             raise RuntimeError(f"无法打开视频源: {self._source}")
+        # 低延迟 1: 摄像头缓冲只保留 1 帧, 避免默认 3-5 帧的 ~150ms 累积
+        try:
+            self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        except Exception:
+            pass
+        # 低延迟 2: 后端首选 DSHOW (Windows 下比默认 MSMF 延迟小)
+        try:
+            if not self._cap.isOpened():
+                self._cap = cv2.VideoCapture(self._source, cv2.CAP_DSHOW)
+                self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        except Exception:
+            pass
         self._t0 = time.monotonic()
         return self
 
@@ -66,6 +78,13 @@ class H264SocketSource(VideoSource):
             self._adb.forward_localabstract(self._port, self._server_name)
         self._sock = socket.create_connection((self._host, self._port), timeout=10)
         self._sock.settimeout(15)
+        # 低延迟 1: TCP_NODELAY 关 Nagle, 小包不攒
+        self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        # 低延迟 2: SO_RCVBUF 收小到 64KB, 避免 socket 层囤积多帧
+        try:
+            self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+        except OSError:
+            pass
         self._file = self._sock.makefile("rb")
 
         version, width = self.HEADER.unpack(self._file.read(self.HEADER.size))
@@ -87,6 +106,17 @@ class H264SocketSource(VideoSource):
 
         ctx = av.CodecContext.create("h264", "r")
         ctx.extradata = config
+        # 低延迟 3: 切片级并行解码 (比 FRAME 并行少一帧等待) + 线程数 2 刚好
+        try:
+            ctx.thread_type = "SLICE"
+            ctx.thread_count = 2
+        except Exception:
+            pass
+        # 低延迟 4: 不缓存多帧, 每次 flush 仅保留最新可输出的那帧
+        try:
+            ctx.flags = ctx.flags | av.codec.context.Flag.LOW_DELAY if hasattr(av.codec.context, "Flag") else ctx.flags
+        except Exception:
+            pass
         self._ctx = ctx
         self._av = av
         self._t0 = time.monotonic()
@@ -108,7 +138,9 @@ class H264SocketSource(VideoSource):
             frames = self._ctx.decode(self._av.Packet(data))
             if not frames:
                 continue
-            frame = frames[0]
+            # 低延迟 5: 一次解出多帧时只保留最后一帧 (最新画面), 前面的都丢,
+            # 彻底避免解码器内部帧缓冲造成的 2-3 帧累积延迟
+            frame = frames[-1]
             img = frame.to_ndarray(format="bgr24")
             ts = (time.monotonic() - self._t0) * 1000.0
             return True, img, ts

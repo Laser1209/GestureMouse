@@ -1,10 +1,18 @@
-import numpy as np
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QImage, QPainter, QPen
-from PyQt6.QtWidgets import QWidget
+"""
+PC 端视频窗口 + 骨架渲染 + 实时状态反馈
 
-# 骨骼连线定义，与 GestureMapper.CONNECTIONS 保持一致。
-# 复制一份以避免 overlay 模块反向依赖 server 模块。
+低延迟策略:
+- render_signal 会自动丢旧帧 —— worker 每 33ms (30fps) 时基, 中间没到时间就直接 drop 掉, 永远只画最新那 1 帧, 不阻塞主线程也不累积.
+- 显示不影响主跟随, 鼠标移动手势识别/识别/控制 (手势控制.
+"""
+from collections import deque
+import numpy as np
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer
+from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QFont, QBrush, QPolygonF
+from PyQt6.QtWidgets import QWidget
+from PyQt6.QtGui import QPolygonF
+from PyQt6.QtCore import QPointF
+
 HAND_CONNECTIONS = [
     (0, 1), (1, 2), (2, 3), (3, 4),
     (0, 5), (5, 6), (6, 7), (7, 8),
@@ -14,35 +22,253 @@ HAND_CONNECTIONS = [
     (0, 17),
 ]
 
+HAND_COLORS = [
+    QColor(48, 255, 48),
+    QColor(48, 144, 255),
+]
+HAND_POINT_COLORS = [
+    QColor(255, 255, 0),
+    QColor(0, 255, 255),
+]
+
 
 class VideoWindow(QWidget):
-    # 跨线程信号：worker 线程 emit 帧 + 关键点，主线程 paintEvent 绘制。
-    # Qt 自动将 emit 排队到接收方所在线程，无需手动加锁。
     update_signal = pyqtSignal(object, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("GestureMouse - 画面与骨骼")
-        self.resize(640, 360)
+        self.setWindowTitle("GestureMouse - 实时监控")
+        self.resize(960, 540)
         self._frame = None
         self._keypoints = None
+        self._mirror_display = True
+        self._interaction_zone = None  # (x_min, y_min, x_max, y_max) 归一化
+        self._fps = 0.0
+        self._frame_count = 0
+        # 接收端丢帧: worker 发得再快, render 队列永远只留最新 1 帧; 旧的直接丢.
+        self._latest = deque(maxlen=1)
+        self._fps_timer = QTimer(self)
+        self._fps_timer.timeout.connect(self._update_fps)
+        self._fps_timer.start(1000)
+        self._render_timer = QTimer(self)
+        # 渲染时基锁定 30ms = 33 FPS (用户预览够用, 省 CPU/GPU).
+        # 真实鼠标跟随在 worker 线程独立跑, 不受这个渲染 FPS 影响.
+        self._render_timer.timeout.connect(self._flush_latest)
+        self._render_timer.start(30)
         self.update_signal.connect(self._on_update)
 
+    def set_mirror_display(self, enabled):
+        self._mirror_display = enabled
+
+    def set_interaction_zone(self, zone):
+        self._interaction_zone = zone
+
+    def _update_fps(self):
+        self._fps = self._frame_count
+        self._frame_count = 0
+
     def _on_update(self, frame, keypoints):
+        # 接收端异步 + 只保留最新: 旧帧直接被 deque maxlen=1 丢掉.
+        self._latest.append((frame, keypoints))
+
+    def _flush_latest(self):
+        if not self._latest:
+            return
+        frame, keypoints = self._latest.pop()
         self._frame = frame
         self._keypoints = keypoints
+        self._frame_count += 1
         self.update()
 
     def _letterbox(self, img_w, img_h):
-        # 等比缩放，居中，保留黑边，避免画面拉伸变形。
         win_w = self.width()
         win_h = self.height()
-        scale = min(win_w / img_w, win_h / img_h)
+        # 左侧 70% 显示视频, 右侧 30% 显示状态面板
+        video_w = int(win_w * 0.70)
+        scale = min(video_w / img_w, win_h / img_h)
         draw_w = int(img_w * scale)
         draw_h = int(img_h * scale)
-        ox = (win_w - draw_w) // 2
+        ox = (video_w - draw_w) // 2
         oy = (win_h - draw_h) // 2
         return ox, oy, draw_w, draw_h
+
+    def _draw_hand(self, p, lx, ly, ox, oy, draw_w, draw_h, hand_idx):
+        if not lx or not ly or len(lx) < 21:
+            return
+        color_idx = min(hand_idx, len(HAND_COLORS) - 1)
+        line_color = HAND_COLORS[color_idx]
+        point_color = HAND_POINT_COLORS[color_idx]
+
+        pts = []
+        for i in range(len(lx)):
+            x = lx[i]
+            if self._mirror_display:
+                x = 1.0 - x
+            pts.append((ox + x * draw_w, oy + ly[i] * draw_h))
+
+        pen = QPen(line_color, 2)
+        p.setPen(pen)
+        for a, b in HAND_CONNECTIONS:
+            if a < len(pts) and b < len(pts):
+                p.drawLine(int(pts[a][0]), int(pts[a][1]),
+                           int(pts[b][0]), int(pts[b][1]))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(point_color)
+        for x, y in pts:
+            p.drawEllipse(int(x) - 3, int(y) - 3, 6, 6)
+
+        # 高亮跟踪点 (从全局 feedback 读取 control_point_kp, 默认为 KP4=大拇指指尖)
+        global_kp = self._keypoints
+        global_fb = global_kp.get("feedback", {}) if isinstance(global_kp, dict) else {}
+        cp = global_fb.get("control_point_kp", 4)
+        if isinstance(cp, int) and 0 <= cp < len(pts):
+            p.setBrush(QColor(255, 100, 255))
+            p.drawEllipse(int(pts[cp][0]) - 6, int(pts[cp][1]) - 6, 12, 12)
+
+    def _draw_status_panel(self, p, kp, win_w, win_h):
+        """右侧状态面板"""
+        panel_x = int(win_w * 0.70)
+        panel_w = win_w - panel_x
+        p.fillRect(panel_x, 0, panel_w, win_h, QColor(30, 30, 35))
+
+        p.setPen(QColor(255, 255, 255))
+        font_title = QFont("Consolas", 11, QFont.Weight.Bold)
+        p.setFont(font_title)
+        p.drawText(panel_x + 10, 25, "=== 系统状态 ===")
+
+        font_body = QFont("Consolas", 9)
+        p.setFont(font_body)
+
+        y = 50
+        line_h = 20
+
+        feedback = kp.get("feedback", {}) if kp else {}
+
+        p.setPen(QColor(100, 255, 100))
+        p.drawText(panel_x + 10, y, f"FPS: {self._fps}")
+        y += line_h
+
+        gesture_label = kp.get("gesture_label", "") if kp else ""
+        p.setPen(QColor(255, 255, 0))
+        p.drawText(panel_x + 10, y, f"手势: {gesture_label}")
+        y += line_h
+
+        p.setPen(QColor(200, 200, 200))
+        tracking_text = feedback.get("tracking_point", "大拇指指尖 (KP4)") if feedback else "大拇指指尖 (KP4)"
+        p.drawText(panel_x + 10, y, f"跟踪: {tracking_text}")
+        y += line_h
+
+        cursor = feedback.get("cursor") if feedback else None
+        if cursor:
+            p.drawText(panel_x + 10, y, f"光标: ({cursor[0]}, {cursor[1]})")
+        else:
+            p.drawText(panel_x + 10, y, "光标: ---")
+        y += line_h
+
+        state = feedback.get("state", "IDLE") if feedback else "IDLE"
+        state_colors = {
+            "TRACKING": QColor(100, 255, 100),
+            "PINCH_LEFT": QColor(255, 150, 50),
+            "PINCH_RIGHT": QColor(255, 100, 100),
+            "SCROLLING": QColor(100, 200, 255),
+            "IDLE": QColor(150, 150, 150),
+            "DRAGGING": QColor(255, 100, 200),
+        }
+        p.setPen(state_colors.get(state, QColor(200, 200, 200)))
+        p.drawText(panel_x + 10, y, f"状态: {state}")
+        y += line_h * 2
+
+        p.setPen(QColor(255, 255, 255))
+        p.drawText(panel_x + 10, y, "--- 手指状态 ---")
+        y += line_h
+
+        finger_states = feedback.get("finger_states", {}) if feedback else {}
+        finger_names = {"thumb": "拇指", "index": "食指", "middle": "中指", "ring": "无名指", "pinky": "小指"}
+        for fname, display in finger_names.items():
+            is_ext = finger_states.get(fname, False)
+            color = QColor(100, 255, 100) if is_ext else QColor(100, 100, 100)
+            p.setPen(color)
+            status = "伸出" if is_ext else "弯曲"
+            p.drawText(panel_x + 10, y, f"  {display}: {status}")
+            y += line_h
+
+        y += line_h
+        p.setPen(QColor(180, 180, 255))
+        p.drawText(panel_x + 10, y, "--- 操作说明 ---")
+        y += line_h
+        p.setPen(QColor(200, 200, 200))
+        helps = feedback.get("help_texts") if feedback else None
+        if not helps:
+            helps = [
+                "拇指移动 → 光标",
+                "食指+中指 → 左键",
+                "中指+无名指 → 右键",
+                "握拳 → 双击",
+                "拇指方向 → 滚动",
+                "张开手掌 → 释放",
+            ]
+        for h in helps:
+            p.drawText(panel_x + 10, y, f"  {h}")
+            y += line_h
+
+        scroll_dir = feedback.get("scroll_direction") if feedback else None
+        if scroll_dir:
+            y += line_h
+            p.setPen(QColor(100, 200, 255))
+            p.drawText(panel_x + 10, y, f"滚动: {scroll_dir}")
+            y += line_h
+
+        # ========== 连接 / 同步状态 ==========
+        y += line_h
+        p.setPen(QColor(255, 255, 255))
+        p.drawText(panel_x + 10, y, "--- 连接状态 ---")
+        y += line_h
+        pc_state = feedback.get("pc_state", "IDLE") if feedback else "IDLE"
+        pc_state_color = {
+            "STREAMING": QColor(100, 255, 100),
+            "WAIT_STREAM": QColor(255, 200, 80),
+            "CONNECTED": QColor(100, 200, 255),
+            "IDLE": QColor(150, 150, 150),
+        }.get(pc_state, QColor(200, 200, 200))
+        p.setPen(pc_state_color)
+        pc_label = {
+            "STREAMING": "✅ PC 推流中",
+            "WAIT_STREAM": "⏳ 等待手机推流指令",
+            "CONNECTED": "📶 手机已连接",
+            "IDLE": "💤 空闲",
+        }.get(pc_state, pc_state)
+        p.drawText(panel_x + 10, y, f"PC: {pc_label}")
+        y += line_h
+
+        phone_ok = feedback.get("phone_connected", False) if feedback else False
+        age = feedback.get("phone_hb_age_sec", -1.0) if feedback else -1.0
+        dev = feedback.get("device_serial", "") if feedback else ""
+        if phone_ok:
+            p.setPen(QColor(100, 255, 100))
+            p.drawText(panel_x + 10, y, f"📱 手机已连接 ({age}s)")
+        else:
+            p.setPen(QColor(255, 100, 100))
+            p.drawText(panel_x + 10, y, "📱 手机未连接")
+        y += line_h
+        if dev:
+            p.setPen(QColor(180, 180, 200))
+            p.drawText(panel_x + 10, y, f"  设备: {dev}")
+            y += line_h
+
+    def _draw_interaction_zone(self, p, ox, oy, draw_w, draw_h):
+        if not self._interaction_zone:
+            return
+        x_min, y_min, x_max, y_max = self._interaction_zone
+        if self._mirror_display:
+            x_min, x_max = 1.0 - x_max, 1.0 - x_min
+        rect_x = ox + x_min * draw_w
+        rect_y = oy + y_min * draw_h
+        rect_w = (x_max - x_min) * draw_w
+        rect_h = (y_max - y_min) * draw_h
+        pen = QPen(QColor(255, 100, 100, 180), 2, Qt.PenStyle.DashLine)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(int(rect_x), int(rect_y), int(rect_w), int(rect_h))
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -57,40 +283,35 @@ class VideoWindow(QWidget):
             return
 
         h, w = frame.shape[:2]
-        # BGR -> RGB，确保内存连续以供 QImage 引用。
-        rgb = np.ascontiguousarray(frame[:, :, ::-1])
+        # 显示镜像 (仅画面, 不影响坐标)
+        if self._mirror_display:
+            display_frame = frame[:, ::-1, :]
+        else:
+            display_frame = frame
+        rgb = np.ascontiguousarray(display_frame[:, :, ::-1])
         img = QImage(rgb.data, w, h, w * 3, QImage.Format.Format_RGB888)
         ox, oy, draw_w, draw_h = self._letterbox(w, h)
         p.drawImage(ox, oy, img.scaled(draw_w, draw_h))
 
         kp = self._keypoints
-        lx = kp.get("lx") if kp else None
-        ly = kp.get("ly") if kp else None
-        if lx and ly and len(lx) >= 21 and len(ly) >= 21:
-            # 归一化坐标 -> letterbox 内像素坐标
-            pts = [
-                (ox + lx[i] * draw_w, oy + ly[i] * draw_h)
-                for i in range(len(lx))
-            ]
-            # 先画连线（绿色），再画关键点（红色），保证点压在线之上
-            pen = QPen(QColor(0, 255, 0), 2)
-            p.setPen(pen)
-            for a, b in HAND_CONNECTIONS:
-                if a < len(pts) and b < len(pts):
-                    p.drawLine(
-                        int(pts[a][0]), int(pts[a][1]),
-                        int(pts[b][0]), int(pts[b][1]),
-                    )
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 80, 80))
-            for x, y in pts:
-                p.drawEllipse(int(x) - 3, int(y) - 3, 6, 6)
 
-            # 顶部状态文本
-            gesture = kp.get("gesture", "")
-            conf = kp.get("conf", 0.0)
-            state = kp.get("state", "")
-            label = f"gesture={gesture} conf={conf:.2f} state={state}"
-            p.setPen(QColor(255, 255, 0))
-            p.drawText(ox + 4, oy + 16, label)
+        # 交互区域
+        self._draw_interaction_zone(p, ox, oy, draw_w, draw_h)
+
+        # 骨架渲染
+        if kp:
+            if "hands" in kp:
+                hands_data = kp["hands"]
+                for i, hand_kp in enumerate(hands_data):
+                    self._draw_hand(p, hand_kp.get("lx"), hand_kp.get("ly"),
+                                   ox, oy, draw_w, draw_h, i)
+            else:
+                self._draw_hand(p, kp.get("lx"), kp.get("ly"),
+                               ox, oy, draw_w, draw_h, 0)
+
+        # 状态面板
+        win_w = self.width()
+        win_h = self.height()
+        self._draw_status_panel(p, kp, win_w, win_h)
+
         p.end()

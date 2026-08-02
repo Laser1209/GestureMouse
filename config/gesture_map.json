@@ -1,25 +1,71 @@
 {
-  "control_point": 8,
-  "control_strategy": "palm_finger",
+  "control_point": 4,
+  "control_strategy": "fingertip",
   "mapping_mode": "absolute",
-  "smoothing_alpha": 0.6,
+  "smoothing_alpha": 0.65,
   "position_alpha": 0.55,
-  "dead_zone": 0.008,
+  "dynamic_smoothing": {
+    "enabled": true,
+    "fast_alpha": 0.85,
+    "slow_alpha": 0.35,
+    "speed_threshold": 0.03
+  },
+  "dead_zone": 0.005,
   "rel_gain": 2.0,
-  "mirror_x": true,
+  "mirror_display_only": true,
   "abs_gain": 1.8,
   "point_hold_frames": 5,
-  "finger_confirm_frames": 4,
-  "click_cooldown_ms": 450,
-  "scroll_interval_ms": 80,
+  "finger_confirm_frames": 3,
+  "click_debounce_ms": 200,
+  "click_cooldown_ms": 300,
+  "scroll_interval_ms": 50,
   "finger_extend_ratio": 1.12,
+  "interaction_zone": {
+    "enabled": false,
+    "x_min": 0.0,
+    "y_min": 0.0,
+    "x_max": 1.0,
+    "y_max": 1.0,
+    "preset": "full_screen"
+  },
+  "pinch_detection": {
+    "left_click": {
+      "finger_pair": "thumb_index",
+      "enter_threshold": 0.08,
+      "exit_threshold": 0.14,
+      "contact_area_min": 0.30,
+      "enabled": true
+    },
+    "right_click": {
+      "finger_pair": "index_middle",
+      "enter_threshold": 0.07,
+      "exit_threshold": 0.12,
+      "contact_area_min": 0.30,
+      "enabled": true
+    },
+    "debounce_ms": 200,
+    "hold_duration_ms": 150
+  },
+  "scroll_control": {
+    "enabled": true,
+    "directions": ["up", "down", "left", "right"],
+    "angle_range_deg": 60,
+    "speed_min": 1,
+    "speed_max": 10,
+    "acceleration_ramp_ms": 300,
+    "interval_ms": 50,
+    "up": { "action": "scroll", "dx": 0, "dy": -1, "enabled": true },
+    "down": { "action": "scroll", "dx": 0, "dy": 1, "enabled": true },
+    "left": { "action": "scroll", "dx": -1, "dy": 0, "enabled": true },
+    "right": { "action": "scroll", "dx": 1, "dy": 0, "enabled": true }
+  },
   "gesture_map": {
     "Pointing_Up": { "action": "move", "enabled": true },
     "pinch": {
       "action": "click",
       "button": "left",
       "enter": 0.08,
-      "exit": 0.12,
+      "exit": 0.14,
       "drag_hold_ms": 300,
       "enabled": true
     },
@@ -28,5 +74,21 @@
     "Open_Palm": { "action": "ignore", "enabled": true },
     "Thumb_Up": { "action": "scroll", "dy": -3, "interval_ms": 60, "enabled": true },
     "Thumb_Down": { "action": "scroll", "dy": 3, "interval_ms": 60, "enabled": true }
+  },
+  "dual_hand": {
+    "enabled": false,
+    "num_hands": 2,
+    "position_hand": "first",
+    "action_hand": "second",
+    "action_map": {
+      "index_only": { "action": "left_click" },
+      "middle_only": { "action": "right_click" },
+      "fist": { "action": "double_click" },
+      "pinch_thumb_index": { "action": "drag" },
+      "pinch_thumb_middle": { "action": "left_click" },
+      "open_palm": { "action": "release" },
+      "thumb_up": { "action": "scroll_up" },
+      "thumb_down": { "action": "scroll_down" }
+    }
   }
 }

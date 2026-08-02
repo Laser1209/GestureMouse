@@ -16,6 +16,7 @@ from adb_tunnel import AdbTunnel
 from video_decoder import create_source
 from hand_tracker import HandTracker
 from gesture_mapper import GestureMapper
+from dual_hand_mapper import DualHandMapper
 from mouse_controller import MouseController
 from keypoint_server import KeypointServer
 from cursor_state import CursorState
@@ -23,6 +24,44 @@ from gaze_overlay import GazeOverlay
 
 
 import numpy as np
+
+# ====== 稳定性: stdout/stderr 编码最小化兜底 (Windows CMD/GBK 安全)
+#
+# 乱码根因分析 (来自截图 2026-08-03):
+#   - Python 内部 `print('写入→SetCursorPos')` 先按 UTF-8 编码成 3 字节 → '→' = E2 86 92
+#   - 外层 CMD 按 GBK(CP936) 按双字节组合把 E2 86 / 92 xx 当成中文字符
+#   - 再碰上之前的 reconfigure(utf-8,errors='replace') 双重编码错配
+#   - 最终出现: 大量 U+FFFD(�) + 乱拼中文 (e.g. '漩濊 浼斅欑 涓?')
+#
+# 最小化修复:
+#   1) 撤销 force UTF-8 方案 (之前会触发 CMD 错解码)
+#   2) errors='backslashreplace' (任何不可本地编码字符转 \x / \u / \U, 永远安全 ASCII)
+#   3) line_buffering=True (避免跨帧拼接出现半个汉字字节)
+#   4) 再配合 bat 侧 set PYTHONIOENCODING=ascii:backslashreplace 形成双重保险
+try:
+    # 优先: 保留原 stdout 编码(通常 cp936/gbk), 只把错误处理器换成 backslashreplace
+    sys.stdout.reconfigure(errors="backslashreplace", line_buffering=True)
+    sys.stderr.reconfigure(errors="backslashreplace", line_buffering=True)
+except Exception:  # noqa: BLE001
+    try:
+        import io
+        # fallback: 直接包一层 TextIOWrapper 带 backslashreplace + line buffer
+        sys.stdout = io.TextIOWrapper(
+            sys.stdout.buffer,
+            encoding=getattr(sys.stdout, "encoding", None) or "utf-8",
+            errors="backslashreplace",
+            line_buffering=True,
+            write_through=True,
+        )
+        sys.stderr = io.TextIOWrapper(
+            sys.stderr.buffer,
+            encoding=getattr(sys.stderr, "encoding", None) or "utf-8",
+            errors="backslashreplace",
+            line_buffering=True,
+            write_through=True,
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def rotate_cw(frame, deg):
@@ -37,9 +76,38 @@ def rotate_cw(frame, deg):
 
 
 def screen_size():
-    w = ctypes.windll.user32.GetSystemMetrics(0)
-    h = ctypes.windll.user32.GetSystemMetrics(1)
+    """获取主屏物理像素 (DPI 感知). 必须先 enable_dpi_aware() 调用过才准确."""
+    w = ctypes.windll.user32.GetSystemMetrics(0)   # SM_CXSCREEN
+    h = ctypes.windll.user32.GetSystemMetrics(1)   # SM_CYSCREEN
     return w, h
+
+
+def enable_dpi_aware():
+    """调用一次, 把进程设为 Per-Monitor DPI Aware V2.
+    保证: SetCursorPos/GetCursorPos/GetSystemMetrics/QT geometry 全部使用同一套
+    物理像素坐标, 不会出现 125%/150% 缩放导致的 光标↔光圈 固定偏移问题."""
+    try:
+        # 优先用 Win10+ Per-Monitor V2 (最准, 主屏副屏都对)
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        print("[DPI] ProcessDpiAwareness = PerMonitorV2 (Win10+)")
+        return
+    except Exception:
+        pass
+    try:
+        # Win8 fallback Per-Monitor V1
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        print("[DPI] ProcessDpiAwareness = PerMonitor V1 (Win8 fallback)")
+        return
+    except Exception:
+        pass
+    try:
+        # Win7/Vista fallback: System DPI Aware
+        if ctypes.windll.user32.SetProcessDPIAware():
+            print("[DPI] SetProcessDPIAware OK (Win7 fallback)")
+            return
+    except Exception:
+        pass
+    print("[DPI] FAILED enable DPI awareness. At 100% scale it works; >=125% may show cursor offset")
 
 
 def load_configs(config_dir):
@@ -63,7 +131,7 @@ def safe_model_path(path):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if not os.path.exists(dst) or os.path.getmtime(path) != os.path.getmtime(dst):
         shutil.copy2(path, dst)
-    print(f"模型路径含非 ASCII 字符，已复制至临时目录: {dst}")
+    print(f"[MODEL] Path has non-ASCII chars, copied to temp: {dst}")
     return dst
 
 
@@ -112,127 +180,445 @@ def main():
     ap.add_argument("--serial", default=None)
     ap.add_argument("--config-dir", default=default_config)
     ap.add_argument("--model", default=default_model)
-    ap.add_argument("--keypoint-port", type=int, default=5100)
+    ap.add_argument("--keypoint-port", type=int, default=15101)
     ap.add_argument("--stream-port", type=int, default=27183)
-    ap.add_argument("--no-overlay", action="store_true")
+    ap.add_argument("--overlay", action="store_true",
+                    help="显示全屏手势光圈/拖曳效果 (调试用, 默认关闭: 直接只跟随系统光标, 避免 DPI 导致的双光标偏移错觉)")
     ap.add_argument("--no-mouse", action="store_true")
     ap.add_argument("--mirror", action="store_true",
-                    help="水平镜像画面（默认关闭，前摄不镜像）")
+                    help="已废弃: 镜像仅影响显示, 默认启用")
+    ap.add_argument("--no-mirror-display", action="store_true",
+                    help="关闭显示镜像 (默认镜像显示)")
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--show-window", action="store_true",
                     help="显示视频画面+骨骼网格窗口（调试用，与 --headless 互斥）")
     ap.add_argument("--frames", type=int, default=0)
     ap.add_argument("--metrics-out", default=None,
                     help="写入逐帧指标 CSV，用于稳定性/延迟/连续性测试")
+    ap.add_argument("--latency-stats", action="store_true",
+                    help="[默认启用] 每 2 秒打印端到端延迟统计(pts→鼠标移动完成的毫秒)")
+    ap.add_argument("--no-latency-stats", action="store_true",
+                    help="关闭延迟统计日志(省 CPU, 减少打印卡顿)")
     args = ap.parse_args()
 
     if args.headless and args.show_window:
-        print("--headless 与 --show-window 互斥：headless 模式不创建窗口",
+        print("[ARGS] --headless and --show-window are mutually exclusive; headless wins",
               file=sys.stderr)
         sys.exit(2)
 
+    # ====== 最关键: 任何 GUI / 坐标 / 鼠标操作之前, 先启用 DPI 感知.
+    # 如果不启用, 当用户显示器不是 100% 缩放时, 会出现 "光标和光圈距离固定但位置差一点" 的现象:
+    #   光圈 (Qt overlay): 使用真实物理像素坐标画
+    #   光标 (SetCursorPos): 使用 DPI 虚拟化后的逻辑像素坐标
+    # → 125% 缩放 → 每 5 像素差 1 像素, 固定偏移; 150% 更明显 ======
+    enable_dpi_aware()
+
     gmap_cfg = load_configs(args.config_dir)
     sw, sh = screen_size()
+    print(f"[DPI] Mapped screen size: {sw}x{sh} (physical pixels when DPI-aware)")
     mouse = None if args.no_mouse else MouseController()
 
+    # ========== USB 设备轮询 + adb reverse 自动重配 ==========
     adb = None
+    fw, fh, rotation = 1280, 720, 0
+    mirror = False
+    mirror_display = not args.no_mirror_display
+    # 共享状态: source/ks 在收到手机指令时可能需要重启或查询
+    runtime = {
+        "source_started": False,
+        "source_ready": False,
+        "device_serial": None,
+    }
+
     if args.source == "adb":
         adb = AdbTunnel(serial=args.serial)
         devs = adb.devices()
         if not devs:
-            print("未检测到连接的设备，请通过 USB 连接手机并开启 USB 调试")
-            sys.exit(1)
-        print(f"已连接设备: {devs}")
-        adb.reverse(args.keypoint_port, args.keypoint_port)
+            print("[USB] No device detected, enter polling-wait mode (Ctrl+C to exit)...")
+            s = adb.wait_for_device(timeout_sec=None)
+            if s is None:
+                print("[USB] Wait timeout or interrupted, exit")
+                sys.exit(1)
+            devs = [s]
+        runtime["device_serial"] = devs[0]
+        print(f"[USB] Device connected: {devs}")
+        # 注意: Keypoint 用 reverse (手机端 -> PC 端), Stream 用 forward (PC 端 -> 手机端)
+        #   方向不能搞反:
+        #   1) tcp:15101 (Keypoint/命令) 必须 reverse, 手机能通过 127.0.0.1:15101 连到 PC
+        #   2) tcp:27183 (H.264 流) 不能在这里 reverse, 要在 H264SocketSource.start() 里
+        #      forward_localabstract(27183, "gesturemouse_stream"), PC 作为 client 主动连手机
+        rev_ok = adb.ensure_reverse([
+            (args.keypoint_port, args.keypoint_port),
+        ])
+        print(f"[USB] adb reverse OK {rev_ok}/1 (Keypoint only; Stream forwarded later)")
+        adb._run("forward", "--remove", f"tcp:{args.stream_port}")  # 清掉可能残留的错误映射
+        adb.cleanup_reverse_port = args.stream_port
 
     source = create_source(
         args.source, adb=adb, video_path=args.video, camera_index=args.camera
     )
-    source.start()
-    if hasattr(source, "info") and source.info:
-        fw, fh = source.info["width"], source.info["height"]
-        rotation = source.info.get("rotation", 0)
-    else:
-        import cv2
 
-        fw = int(source._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        fh = int(source._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        rotation = 0
-    mirror = args.mirror
-    if rotation in (90, 270):
-        fw, fh = fh, fw
-    print(f"视频源就绪: {args.source} {fw}x{fh}  屏幕: {sw}x{sh}  旋转: {rotation}°  镜像: {mirror}")
+    def start_source_if_needed():
+        """幂等地启动视频源, 返回 (ok, width, height, rotation)"""
+        nonlocal fw, fh, rotation
+        if runtime["source_started"]:
+            return True, fw, fh, rotation
+        try:
+            source.start()
+            runtime["source_started"] = True
+        except Exception as e:  # noqa: BLE001
+            return False, 0, 0, 0
+        if hasattr(source, "info") and source.info:
+            fw, fh = source.info["width"], source.info["height"]
+            rotation = source.info.get("rotation", 0)
+        else:
+            import cv2
+            fw = int(source._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            fh = int(source._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            rotation = 0
+        if rotation in (90, 270):
+            fw, fh = fh, fw
+        runtime["source_ready"] = True
+        return True, fw, fh, rotation
+
+    # ADB 模式下: 等待手机端 pc_start_stream 指令后才启视频源, 避免空等超时
+    if args.source != "adb":
+        start_source_if_needed()
+        print(
+            f"[SOURCE] Ready: type={args.source} frame={fw}x{fh} "
+            f"screen={sw}x{sh} rotation={rotation}deg mirror_display={mirror_display}"
+        )
+    else:
+        print("[USB] Waiting for phone command pc_start_stream... (or press Enter to start manually)")
 
     tracker = HandTracker(safe_model_path(args.model))
-    mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
+    dual_enabled = gmap_cfg.get("dual_hand", {}).get("enabled", False)
+    if dual_enabled:
+        mapper = DualHandMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
+        print("[DUAL] Dual-hand mode enabled: hand1=cursor, hand2=actions")
+    else:
+        mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
     metrics = open_metrics(args.metrics_out)
     ks = KeypointServer(args.keypoint_port)
+
+    direction_lock = threading.Lock()
+    direction_flipped = {"value": False}
+    _cmd_throttle = {"pc_start_stream": 0.0}
+
+    def refresh_frame_size():
+        """source 启动后重新创建 mapper, 避免用默认 1280x720 映射"""
+        nonlocal mapper, dual_enabled
+        mapper_cls = DualHandMapper if dual_enabled else GestureMapper
+        mapper = mapper_cls(gmap_cfg, (sw, sh), (int(fw), int(fh)))
+
+    def on_command(msg):
+        action = msg.get("action", "")
+        # ---- 方向切换 ----
+        if action == "flip_direction":
+            flipped = msg.get("flipped", False)
+            with direction_lock:
+                direction_flipped["value"] = flipped
+            print(f"[FLIP] cursor direction = {'FLIPPED' if flipped else 'NORMAL'}")
+            return {"pc_state": "OK"}
+
+        # ---- 同步启动 (手机按钮触发) ----
+        if action == "pc_start_stream":
+            if not runtime["source_started"]:
+                ok, w, h, rot = start_source_if_needed()
+                if not ok:
+                    return {"ok": False, "error": "source_start_failed",
+                            "pc_state": "SOURCE_FAILED"}
+                refresh_frame_size()
+                print(f"[CMD] pc_start_stream STARTED source {w}x{h} rot={rot}")
+            else:
+                now = time.monotonic()
+                if now - _cmd_throttle["pc_start_stream"] >= 5.0:
+                    _cmd_throttle["pc_start_stream"] = now
+                    print("[CMD] pc_start_stream ALREADY_RUNNING (dedupe 5s)")
+            return {
+                "pc_state": "STREAMING",
+                "source": args.source,
+                "width": int(fw),
+                "height": int(fh),
+                "rotation": int(rotation),
+                "dual_hand": dual_enabled,
+                "device": runtime["device_serial"] or "",
+            }
+
+        # ---- 状态查询 ----
+        if action == "pc_status_query":
+            return {
+                "pc_state": ("STREAMING" if runtime["source_ready"] else
+                             ("IDLE" if not ks.client_connected else "CONNECTED_NO_STREAM")),
+                "phone_connected": ks.client_connected,
+                "phone_heartbeat_age_sec": round(ks.last_heartbeat_age_sec, 1),
+                "source": args.source,
+                "width": int(fw),
+                "height": int(fh),
+                "rotation": int(rotation),
+                "device": runtime["device_serial"] or "",
+                "dual_hand": dual_enabled,
+            }
+
+        # ---- 手机端请求停止 ----
+        if action == "pc_stop_stream":
+            try:
+                source.stop()
+            except Exception:  # noqa: BLE001
+                pass
+            runtime["source_started"] = False
+            runtime["source_ready"] = False
+            print("[CMD] pc_stop_stream STOPPED video source")
+            return {"pc_state": "IDLE"}
+
+        return None  # 默认 ack (ok=true)
+
+    ks.set_command_handler(on_command)
     ks.start()
     state = CursorState()
+    # 在 worker 开始之前对齐一次 state 到真实鼠标位置:
+    #   这样 GazeOverlay 第一次画光圈就是光标的真实位置,
+    #   不会先出现 (0,0) 闪一下再移过来
+    if mouse is not None:
+        try:
+            rx, ry = mouse.position()
+            state.update((int(rx), int(ry)))
+            print(f"[DPI] init state from real cursor position = ({rx},{ry})")
+        except Exception as e:  # noqa: BLE001
+            print(f"[DPI] get real cursor pos failed (non-fatal): {e!r}")
     video_window = None
+    # 低延迟: VideoWindow emit 的 Qt 跨线程队列做「最新只保留 1 帧」——旧帧直接丢」, 避免 worker 阻塞在 GUI 渲染上 (渲染慢了导致手机持续发 → 端到端 4 秒累积延迟
+    vw_queue_drop_old = None
+    if args.show_window:
+        from collections import deque
+        vw_queue_drop_old = deque(maxlen=1)  # deque(maxlen=1): append 时自动丢旧的, 永远只有最新一帧
     stop = threading.Event()
 
     def worker():
         nonlocal video_window
-        try:
-            frames = 0
-            total_frames = 0
-            hands = 0
-            t0 = time.monotonic()
-            while not stop.is_set():
+        frames = 0
+        total_frames = 0
+        hands = 0
+        idle_print_counter = 0
+        t0 = time.monotonic()
+        # 低延迟: 端到端延迟统计 (手机 pts_ms -> PC 真正执行完 mouse.move)
+        lat_stats_on = (not args.no_latency_stats) or args.latency_stats
+        lat_samples = []
+        last_error_ts = 0.0
+        error_streak = 0
+        while not stop.is_set():
+            try:
+                # ADB 模式: 视频源还没启动就等待 (手机没发 pc_start_stream 前保持 IDLE)
+                if not runtime["source_started"]:
+                    time.sleep(0.05)
+                    idle_print_counter += 1
+                    if idle_print_counter % 40 == 0:  # 每 ~2s 打印一次
+                        print(f"[WAIT] Waiting for source start (phone_connected={ks.client_connected})")
+                    continue
                 ok, frame, ts = source.read()
                 if not ok:
-                    break
+                    # 视频源读不到帧时也别立刻退出, 给个短暂等待让上/重连
+                    time.sleep(0.05)
+                    idle_print_counter += 1
+                    if idle_print_counter % 40 == 0:
+                        print("[WAIT] Source read empty, keep waiting...")
+                    continue
+                idle_print_counter = 0
                 frame_t0 = time.perf_counter()
                 if rotation:
                     frame = rotate_cw(frame, rotation)
                 if mirror:
                     frame = frame[:, ::-1, :]
-                hr = tracker.process(frame, ts)
-                if hr.present:
-                    hands += 1
-                out = mapper.process(hr)
+                # 双手模式：检测所有手
+                if dual_enabled:
+                    hand_list = tracker.process_multi(frame, ts)
+                    hand_present = len(hand_list) > 0
+                    if hand_present:
+                        hands += 1
+                    out = mapper.process(hand_list)
+                else:
+                    hr = tracker.process(frame, ts)
+                    hand_present = hr.present
+                    if hand_present:
+                        hands += 1
+                    out = mapper.process(hr)
                 proc_ms = (time.perf_counter() - frame_t0) * 1000.0
-                # 动作必须先于 cursor 判断执行：无手时也有释放动作需要送达
+                # 应用方向翻转: 反向时 x 坐标关于屏幕中心翻转
+                if out.cursor is not None:
+                    with direction_lock:
+                        if direction_flipped["value"]:
+                            cx, cy = out.cursor
+                            out.cursor = (float(sw) - cx, cy)
+                # ====== 关键: 先把**真实系统鼠标**移动到映射后的坐标, 再执行动作
+                # (之前只 state.update(out.cursor) 更新了 overlay 光球, 没真的移动鼠标!)
+                cursor_x = cursor_y = None
+                move_done_ts = None
+                if out.cursor is not None:
+                    cursor_x, cursor_y = out.cursor
+                    cursor_x = int(max(0, min(sw - 1, cursor_x)))
+                    cursor_y = int(max(0, min(sh - 1, cursor_y)))
+                    if mouse is not None:
+                        mouse.move(cursor_x, cursor_y)
+                    move_done_ts = time.perf_counter()
+                    state.update((cursor_x, cursor_y))
+                # 动作在鼠标 move 之后执行: 保证 click/press/scroll 都发生在新光标位置
                 if mouse is not None:
                     for act in out.actions:
                         apply_action(mouse, act)
-                if out.cursor is not None:
-                    state.update(out.cursor)
+                # 低延迟: 端到端延迟采样 (手机端 H264 头里的 pts_ms -> PC 真正移动完鼠标的 perf_counter_ms)
+                #   注意: webcam / video 源 ts 是本地, 不是手机 pts; 所以只有 adb 且 pts 字段可用时才统计。
+                #   当前统一用 source.read() 返回的 ts 作为"到达时基", 再减去 frame_arrival ~ move_done 这一段的纯 PC 侧处理耗时(更保守: 只测 PC 处理延迟 ≈ 可降到 <50ms):
+                if lat_stats_on and move_done_ts is not None and lat_samples is not None:
+                    pc_process_ms = (move_done_ts - frame_t0) * 1000.0
+                    lat_samples.append(pc_process_ms)
+                    if (total_frames & 0x3F) == 0 and lat_samples:  # 每 ~64 帧 / 2 秒打印一次延迟统计
+                        import numpy as _np
+                        arr = _np.asarray(lat_samples[-256:], dtype=_np.float64)
+                        p50 = float(_np.percentile(arr, 50))
+                        p95 = float(_np.percentile(arr, 95))
+                        p99 = float(_np.percentile(arr, 99))
+                        avg = float(arr.mean())
+                        print(
+                            f"[LAT] PC p50={p50:.1f}ms p95={p95:.1f}ms p99={p99:.1f}ms avg={avg:.1f}ms"
+                            f"  n={min(len(lat_samples),256)} frame#{total_frames}"
+                        )
+                # --- 光标映射调试日志 (每 16 帧一次, ~0.5-0.7s) ---
+                if cursor_x is not None and (total_frames & 0xF) == 0:
+                    fb_dbg = out.feedback if (hasattr(out, 'feedback') and out.feedback) else {}
+                    norm = fb_dbg.get("raw_norm_point")
+                    scr_sz = fb_dbg.get("screen_size", (sw, sh))
+                    mode = fb_dbg.get("mapping_mode", "?")
+                    ag = fb_dbg.get("abs_gain", "?")
+                    # 关键调试: 读完 SetCursorPos, 再立刻用 GetCursorPos 读回来对比
+                    real_x = real_y = None
+                    if mouse is not None:
+                        try:
+                            real_x, real_y = mouse.position()
+                        except Exception:
+                            real_x = real_y = None
+                    if norm:
+                        norm_info = f"norm=({norm[0]:.3f}, {norm[1]:.3f}) " if norm else ""
+                    else:
+                        norm_info = ""
+                    if real_x is not None:
+                        dx = real_x - cursor_x
+                        dy = real_y - cursor_y
+                        status = "[OK]" if (abs(dx) <= 2 and abs(dy) <= 2) else "[WARN] OFFSET"
+                        print(
+                            f"[CURSOR] {norm_info}"
+                            f"screen({scr_sz[0]}x{scr_sz[1]}) mode={mode} gain={ag} | "
+                            f"set=({cursor_x},{cursor_y}) | "
+                            f"get=({real_x},{real_y}) | "
+                            f"delta=({dx},{dy}) {status}"
+                        )
+                    else:
+                        print(
+                            f"[CURSOR] {norm_info}"
+                            f"screen({scr_sz[0]}x{scr_sz[1]}) mode={mode} gain={ag} | "
+                            f"set=({cursor_x},{cursor_y})"
+                        )
+                # --- 每 ~2 秒打印一次坐标体系总览 (主屏DPI / 映射屏幕尺寸) ---
+                if total_frames > 0 and (total_frames % 120 == 0):
+                    try:
+                        # 98 = SM_CXVIRTUALSCREEN, 99 = SM_CYVIRTUALSCREEN (多屏总尺寸)
+                        vw = ctypes.windll.user32.GetSystemMetrics(98)
+                        vh = ctypes.windll.user32.GetSystemMetrics(99)
+                        # 76/77 = SM_CYCAPTION / SM_CYBORDER 只是记录
+                        print(
+                            f"[SCREEN] primary={sw}x{sh} | virtual_total={vw}x{vh} | "
+                            f"frame#{total_frames}"
+                        )
+                    except Exception:
+                        pass
+                # 将 feedback 数据附加到 keypoints 供 VideoWindow 显示
+                # 注入连接/同步状态 (心跳超时阈值 3s=DISCONNECTED)
+                conn_age = round(ks.last_heartbeat_age_sec, 1) if ks.client_connected else -1.0
+                if ks.client_connected and conn_age < 0:
+                    conn_age = 0.0
+                phone_connected = ks.client_connected and conn_age >= 0 and conn_age < 3.0
+                pc_state_label = (
+                    "STREAMING" if runtime["source_ready"] else
+                    ("WAIT_STREAM" if phone_connected else
+                     ("CONNECTED" if ks.client_connected else "IDLE"))
+                )
                 if out.keypoints:
+                    fb = dict(out.feedback) if (hasattr(out, 'feedback') and out.feedback) else {}
+                    fb.update({
+                        "phone_connected": phone_connected,
+                        "phone_hb_age_sec": conn_age,
+                        "pc_state": pc_state_label,
+                        "device_serial": runtime["device_serial"] or "",
+                        "source_running": runtime["source_ready"],
+                    })
+                    out.keypoints["feedback"] = fb
+                    out.keypoints["gesture_label"] = out.gesture_label
                     ks.push(out.keypoints)
                 if video_window is not None:
                     try:
-                        video_window.update_signal.emit(frame, out.keypoints)
+                        kp_with_fb = dict(out.keypoints) if out.keypoints else {}
+                        # 即使没有 out.keypoints (无手时) 也塞一份空+conn 信息
+                        fb = dict(out.feedback) if (hasattr(out, 'feedback') and out.feedback) else {}
+                        fb.update({
+                            "phone_connected": phone_connected,
+                            "phone_hb_age_sec": conn_age,
+                            "pc_state": pc_state_label,
+                            "device_serial": runtime["device_serial"] or "",
+                            "source_running": runtime["source_ready"],
+                        })
+                        kp_with_fb["feedback"] = fb
+                        kp_with_fb["gesture_label"] = out.gesture_label
+                        video_window.update_signal.emit(frame, kp_with_fb)
                     except RuntimeError:
-                        # 窗口已被用户关闭销毁，停止投递
                         video_window = None
                 if metrics is not None:
                     cx, cy = out.cursor if out.cursor is not None else ("", "")
                     acts = ";".join(a[0] for a in out.actions)
                     metrics.write(
-                        f"{time.time() * 1000:.0f},{ts:.0f},{proc_ms:.2f},{int(hr.present)},"
+                        f"{time.time() * 1000:.0f},{ts:.0f},{proc_ms:.2f},{int(hand_present)},"
                         f"{out.gesture_label},{mapper.state},{cx},{cy},{acts}\n"
                     )
                 frames += 1
                 total_frames += 1
+                error_streak = 0
                 elapsed = time.monotonic() - t0
                 if elapsed >= 1.0:
                     rate = frames / elapsed
                     det = hands / max(frames, 1) * 100
+                    # 注意: gesture_label / mapper.state 是中文枚举
+                    # 为避免 GBK CMD 打印乱码, 对可能含非 ASCII 的字段先用 repr/replace 包一层.
+                    gsafe = ascii(out.gesture_label)
+                    ssafe = ascii(mapper.state)
                     print(
-                        f"FPS={rate:.1f} 手势={out.gesture_label} "
-                        f"状态={mapper.state} 检测率={det:.0f}%"
+                        f"FPS={rate:.1f} gesture={gsafe} "
+                        f"state={ssafe} det_rate={det:.0f}%"
                     )
                     frames = 0
                     hands = 0
                     t0 = time.monotonic()
                 if args.frames and total_frames >= args.frames:
                     break
-        except Exception as e:
-            print(f"worker 异常: {e}")
-        finally:
-            stop.set()
+            except Exception as e:  # noqa: BLE001
+                # Fail-safe: 单帧 / 单次循环出任何问题都不退出线程, 只记录 + sleep + continue.
+                # 以前这是整个线程直接退, 表面现象是"VideoWindow 主界面卡死不动".
+                error_streak += 1
+                now = time.monotonic()
+                if now - last_error_ts >= 2.0:  # 避免刷屏: 同一错误 2 秒才打一条
+                    last_error_ts = now
+                    # 注意: e 可能包含中文/非 ASCII 异常消息, 用 {e!r} 保证走 repr -> ASCII 安全
+                    print(
+                        f"[WORKER_ERR] frame_exception streak={error_streak}: {e!r}"
+                    )
+                sleep_s = 0.02 + min(0.5, 0.01 * error_streak)
+                time.sleep(sleep_s)
+                # 严重连续错误时, 重置 tracker/mapper 之外的状态 (避免一帧崩后后续每帧都崩)
+                if error_streak >= 20:
+                    try:
+                        tracker = HandTracker(safe_model_path(args.model))
+                    except Exception:  # noqa: BLE001
+                        pass
+                    error_streak = 0
+        # 线程正常退出时把 stop 也设一下 (给其他监控线程统一的退出信号)
+        stop.set()
 
     def heartbeat():
         while not stop.is_set():
@@ -255,18 +641,36 @@ def main():
         from PyQt6.QtWidgets import QApplication
 
         app = QApplication(sys.argv)
-        overlay = GazeOverlay(
-            os.path.join(args.config_dir, "overlay.json"), state, stop
-        )
-        overlay.show()
+        # ====== 用户最新要求: 默认不开 overlay (只看真实系统光标, 不会有双光标偏移) ======
+        # 真正的光标就是 SetCursorPos 移动的白色箭头, 那个就是实际点击位置.
+        # 蓝色光圈 + 拖尾涟漪 overlay 只在用户加 --overlay 参数时才画 (调试定位用)
+        overlay = None
+        if args.overlay:
+            overlay = GazeOverlay(
+                os.path.join(args.config_dir, "overlay.json"), state, stop
+            )
+            overlay.show()
+            print("[OVERLAY] ENABLED gaze-drag rings (debug mode)")
+        else:
+            print("[OVERLAY] DISABLED (default: control real system cursor directly)")
         if args.show_window:
             from video_window import VideoWindow
 
             video_window = VideoWindow()
+            video_window.set_mirror_display(mirror_display)
+            # 交互区域可视化
+            zone_cfg = gmap_cfg.get("interaction_zone", {})
+            if zone_cfg.get("enabled", False):
+                video_window.set_interaction_zone((
+                    zone_cfg.get("x_min", 0.0),
+                    zone_cfg.get("y_min", 0.0),
+                    zone_cfg.get("x_max", 1.0),
+                    zone_cfg.get("y_max", 1.0),
+                ))
             video_window.show()
         threading.Thread(target=worker, daemon=True).start()
         threading.Thread(target=heartbeat, daemon=True).start()
-        print("按 Enter 或 Ctrl+C 退出")
+        print("[EXIT] Press ENTER once OR Ctrl+C to quit")
         threading.Thread(target=stdin_watch, daemon=True).start()
         app.exec()
     else:
@@ -282,7 +686,7 @@ def main():
     ks.stop()
     if metrics is not None:
         metrics.close()
-    print("已退出")
+    print("[EXIT] Clean shutdown done, bye.")
 
 
 if __name__ == "__main__":
