@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.gesturemouse.cam.Camera2Streamer
 import com.gesturemouse.media.H264Encoder
 import com.gesturemouse.media.H264PreviewDecoder
+import com.gesturemouse.media.HandTracker
 import com.gesturemouse.net.Config
 import com.gesturemouse.net.KeypointClient
 import com.gesturemouse.overlay.SkeletonOverlay
@@ -38,6 +39,12 @@ class MainActivity : AppCompatActivity() {
     private var previewDecoder: H264PreviewDecoder? = null
     private var streamServer: StreamServer? = null
     private var camera: Camera2Streamer? = null
+    private var imageReader: android.media.ImageReader? = null
+    private var handTracker: HandTracker? = null
+    private var trackerThread: android.os.HandlerThread? = null
+    private var trackerHandler: android.os.Handler? = null
+    private var trackerLogWriter: java.io.BufferedWriter? = null
+    private var frameIndex: Int = 0
     private var keypointClient: KeypointClient? = null
     private var startPending = false
     @Volatile
@@ -119,6 +126,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // 设备实际使用的 16:9 尺寸 (由摄像头能力决定)
+    private var actualWidth: Int = Config.WIDTH
+    private var actualHeight: Int = Config.HEIGHT
+
     private fun start() {
         if (streamServer != null) return
         if (textureView.surfaceTexture == null) {
@@ -130,14 +141,21 @@ class MainActivity : AppCompatActivity() {
         statusView.text = "启动中..."
         updateRunningUi(true)
 
+        // 以设备摄像头实际支持的 16:9 尺寸为基准
+        val (camW, camH) = Camera2Streamer.queryBest16to9Size(this, Config.WIDTH)
+        actualWidth = camW
+        actualHeight = camH
+        Log.i(tag, "设备 16:9 尺寸: ${camW}x${camH}")
+        dumpDebug("设备16:9尺寸: ${camW}x${camH}")
+
         val surfaceTexture = textureView.surfaceTexture
         val previewDecoder = H264PreviewDecoder(
-            Surface(surfaceTexture), Config.WIDTH, Config.HEIGHT,
+            Surface(surfaceTexture), actualWidth, actualHeight,
         ).also { it.start() }
         this.previewDecoder = previewDecoder
 
         val enc = H264Encoder(
-            Config.WIDTH, Config.HEIGHT, Config.BITRATE, Config.FPS, Config.I_FRAME_INTERVAL,
+            actualWidth, actualHeight, Config.BITRATE, Config.FPS, Config.I_FRAME_INTERVAL,
         ) { packet ->
             streamServer?.enqueue(packet)
             previewDecoder.feed(packet.data, packet.ptsMs.toLong() * 1000)
@@ -146,16 +164,98 @@ class MainActivity : AppCompatActivity() {
         encoder = enc
 
         val server = StreamServer(
-            Config.STREAM_SERVER_NAME, Config.WIDTH, Config.HEIGHT,
+            Config.STREAM_SERVER_NAME, actualWidth, actualHeight,
             rotationProvider = { rotationDeg },
             configProvider = { encoder?.lastConfig },
         ) { msg -> runOnUiThread { statusView.text = msg } }
         server.start()
         streamServer = server
 
-        // 相机只喂 encoder；预览画面由本地解码器渲染（与 PC 看到的完全一致）
+        // ImageReader 按设备 16:9 尺寸等比缩小 (保持宽高比一致)
+        try {
+            val irW = actualWidth / 2
+            val irH = actualHeight / 2
+            val ir = android.media.ImageReader.newInstance(irW, irH, android.graphics.ImageFormat.YUV_420_888, 2)
+            val ht = HandTracker(this)
+            val htThread = android.os.HandlerThread("hand-tracker").also { it.start() }
+            val htHandler = android.os.Handler(htThread.looper)
+            val tsFormat = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+            val logFile = java.io.File(cacheDir, "hand_tracker_${tsFormat.format(java.util.Date())}.log")
+            val logWriter = java.io.BufferedWriter(java.io.FileWriter(logFile))
+
+            ir.setOnImageAvailableListener({ reader ->
+                val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    val ts = System.currentTimeMillis()
+                    val handResults = ht.recognizeMulti(img, ts)
+                    val idx = frameIndex++
+                    
+                    // 处理多手结果
+                    val handCount = handResults.size
+                    val primaryResult = handResults.firstOrNull()
+                    
+                    // 日志记录 (简化版：只记录第一只手)
+                    val json = buildString {
+                        append("{")
+                        append("\"ts\":").append(ts).append(",")
+                        append("\"frame_index\":").append(idx).append(",")
+                        append("\"hand_count\":").append(handCount).append(",")
+                        if (primaryResult != null) {
+                            append("\"present\":").append(primaryResult.present).append(",")
+                            append("\"gesture\":").append(if (primaryResult.gesture != null) "\"${primaryResult.gesture}\"" else "null").append(",")
+                            append("\"custom_gesture\":").append(if (primaryResult.customGesture != null) "\"${primaryResult.customGesture}\"" else "null").append(",")
+                            append("\"custom_gesture_label\":").append(if (primaryResult.customGestureLabel != null) "\"${primaryResult.customGestureLabel}\"" else "null")
+                        } else {
+                            append("\"present\":false,\"gesture\":null,\"custom_gesture\":null,\"custom_gesture_label\":null")
+                        }
+                        append("}")
+                    }
+                    synchronized(logWriter) {
+                        logWriter.write(json)
+                        logWriter.newLine()
+                        logWriter.flush()
+                    }
+                    if (idx % 30 == 0) {
+                        Log.d("HandTracker", "frame=$idx hands=$handCount custom=${primaryResult?.customGesture}(${primaryResult?.customGestureLabel})")
+                    }
+                    
+                    // 驱动 SkeletonOverlay (支持多手绘制)
+                    runOnUiThread {
+                        // 先清空所有骨架
+                        skeletonOverlay.setResult(null, null, "", 0f, false, handIndex = 0)
+                        skeletonOverlay.setResult(null, null, "", 0f, false, handIndex = 1)
+                        
+                        for ((i, result) in handResults.withIndex()) {
+                            if (result.present && result.keypoints != null) {
+                                val kx = FloatArray(21)
+                                val ky = FloatArray(21)
+                                result.keypoints.forEachIndexed { ki, t -> kx[ki] = t.first; ky[ki] = t.second }
+                                val displayLabel = result.customGestureLabel ?: result.gesture ?: ""
+                                skeletonOverlay.setResult(kx, ky, displayLabel, result.conf, true, handIndex = i)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e("HandTracker", "process 异常", e)
+                } finally {
+                    img.close()
+                }
+            }, htHandler)
+
+            imageReader = ir
+            handTracker = ht
+            trackerThread = htThread
+            trackerHandler = htHandler
+            trackerLogWriter = logWriter
+            Log.i("HandTracker", "日志路径: ${logFile.absolutePath}")
+        } catch (e: Exception) {
+            Log.e("HandTracker", "初始化失败", e)
+        }
+
         camera = Camera2Streamer(
             this, enc.inputSurface ?: Surface(surfaceTexture), null,
+            previewWidth = actualWidth,
+            previewHeight = actualHeight,
             onStatus = { msg -> runOnUiThread { statusView.text = msg } },
             onOpened = { sensorOrientation, isFront ->
                 rotationDeg = computeHeaderRotation(sensorOrientation, isFront)
@@ -167,6 +267,7 @@ class MainActivity : AppCompatActivity() {
                     dumpDebug("setTransform called w=${textureView.width} h=${textureView.height} rot=$rotationDeg")
                 }
             },
+            imageReader = imageReader,
         ).also { it.start() }
 
         val kp = KeypointClient { result ->
@@ -192,6 +293,16 @@ class MainActivity : AppCompatActivity() {
         previewDecoder = null
         keypointClient?.stop()
         keypointClient = null
+        imageReader?.close()
+        imageReader = null
+        handTracker?.close()
+        handTracker = null
+        trackerThread?.quitSafely()
+        trackerThread = null
+        trackerHandler = null
+        try { trackerLogWriter?.close() } catch (_: Exception) {}
+        trackerLogWriter = null
+        frameIndex = 0
         runOnUiThread { skeletonOverlay.setResult(null, null, "", 0f, false) }
         statusView.text = "已停止"
         updateRunningUi(false)
@@ -228,36 +339,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildTransform(): Matrix {
-        // 预览现在显示的是本地解码的 H264 流（与 PC 看到的一致：1280x720 横屏正立），
-        // 按 16:9 等比放大填满整个预览区（宽=区域宽、高=区域高，上下略有裁切）。
-        // 前置摄像头预览按自拍习惯做水平镜像（仅影响手机预览，不影响推流画面）。
+        // TextureView 默认将纹理 (actualWidth x actualHeight) 拉伸填满整个 view。
+        // setTransform 的 Matrix 在像素坐标系中工作，作用于已拉伸的画面。
+        // 因此需要用 "缩放后尺寸 / view 尺寸" 作为 Matrix 缩放比例。
         val matrix = Matrix()
         val viewWidth = textureView.width.toFloat()
         val viewHeight = textureView.height.toFloat()
-        val bw = Config.WIDTH.toFloat()   // 1280
-        val bh = Config.HEIGHT.toFloat()  // 720
-        val r = 0f
-        val rad = Math.toRadians(r.toDouble())
-        val outW = kotlin.math.abs(bw * kotlin.math.cos(rad)) + kotlin.math.abs(bh * kotlin.math.sin(rad))
-        val outH = kotlin.math.abs(bw * kotlin.math.sin(rad)) + kotlin.math.abs(bh * kotlin.math.cos(rad))
-        // 完整显示(不裁切)的缩放 = min；放大填满 = max。
-        // PREVIEW_ZOOM=1.0 即完整显示整个 16:9 画面；>1 放大(裁切)，<1 更小。
-        val fitScale = minOf(viewWidth / outW.toFloat(), viewHeight / outH.toFloat())
-        val zoom = 1.0f
-        val scale = fitScale * zoom
-        matrix.postTranslate(-bw / 2f, -bh / 2f)
-        matrix.postRotate(r)
-        matrix.postScale(scale, scale)
-        matrix.postTranslate(viewWidth / 2f, viewHeight / 2f)
+        val bw = actualWidth.toFloat()
+        val bh = actualHeight.toFloat()
+
+        if (viewWidth < 1f || viewHeight < 1f) return matrix
+
+        // 等比缩放：取较小比例确保完整显示
+        val scale = minOf(viewWidth / bw, viewHeight / bh)
+        val scaledW = bw * scale
+        val scaledH = bh * scale
+
+        // Matrix 缩放比例 = 目标尺寸 / view 尺寸 (不是 scale 本身!)
+        val texScaleX = scaledW / viewWidth
+        val texScaleY = scaledH / viewHeight
+        val dx = (viewWidth - scaledW) / 2f
+        val dy = (viewHeight - scaledH) / 2f
+
+        matrix.postScale(texScaleX, texScaleY)
+        matrix.postTranslate(dx, dy)
+        // 前置摄像头水平镜像 (绕 view 中心)
         matrix.postScale(-1f, 1f, viewWidth / 2f, viewHeight / 2f)
+
         if (updateCount % 3 == 0) {
-            val v = FloatArray(9)
-            matrix.getValues(v)
-            val st = FloatArray(16)
-            runCatching { textureView.surfaceTexture?.getTransformMatrix(st) }
             dumpDebug("buildTransform view=${viewWidth.toInt()}x${viewHeight.toInt()} " +
-                "rot=$r scale=$scale mirror=true matrix=[${v.joinToString(",") { "%.2f".format(it) }}] " +
-                "surfTransform=[${st.joinToString(",") { "%.2f".format(it) }}]")
+                "img=${actualWidth}x${actualHeight} scale=$scale " +
+                "texScale=${"%.3f".format(texScaleX)}x${"%.3f".format(texScaleY)} " +
+                "scaled=${scaledW.toInt()}x${scaledH.toInt()} dx=${dx.toInt()} dy=${dy.toInt()}")
         }
         updateCount++
         return matrix

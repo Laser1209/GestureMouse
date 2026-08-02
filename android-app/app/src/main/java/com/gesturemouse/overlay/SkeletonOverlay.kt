@@ -11,13 +11,17 @@ import kotlin.math.min
 
 class SkeletonOverlay(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
-    private var lx: FloatArray? = null
-    private var ly: FloatArray? = null
-    private var gesture: String = ""
-    private var conf: Float = 0f
-    private var present: Boolean = false
+    // 支持最多 2 手
+    private data class HandState(
+        var lx: FloatArray? = null,
+        var ly: FloatArray? = null,
+        var gesture: String = "",
+        var conf: Float = 0f,
+        var present: Boolean = false
+    )
+    private val hands = arrayOf(HandState(), HandState())
 
-    var rotationDeg: Int = 270
+    var rotationDeg: Int = 0 // 与 computeHeaderRotation 返回值对齐 (encoder buffer 已正立)
         set(value) {
             field = value
             invalidate()
@@ -26,6 +30,12 @@ class SkeletonOverlay(context: Context, attrs: AttributeSet?) : View(context, at
     private val imageWidth = 1280
     private val imageHeight = 720
 
+    // 不同手的颜色
+    private val handColors = arrayOf(
+        Color.parseColor("#30FF30"), // 绿色：手 1
+        Color.parseColor("#3090FF")  // 蓝色：手 2
+    )
+
     private val linePaint = Paint()
     private val pointPaint = Paint()
     private val badgePaint = Paint()
@@ -33,13 +43,11 @@ class SkeletonOverlay(context: Context, attrs: AttributeSet?) : View(context, at
     private val dotPaint = Paint()
 
     init {
-        linePaint.color = Color.parseColor("#30FF30")
         linePaint.strokeWidth = 6f
         linePaint.style = Paint.Style.STROKE
         linePaint.strokeCap = Paint.Cap.ROUND
         linePaint.isAntiAlias = true
 
-        pointPaint.color = Color.YELLOW
         pointPaint.strokeWidth = 12f
         pointPaint.style = Paint.Style.FILL
         pointPaint.isAntiAlias = true
@@ -53,64 +61,77 @@ class SkeletonOverlay(context: Context, attrs: AttributeSet?) : View(context, at
         dotPaint.isAntiAlias = true
     }
 
-    fun setResult(lx: FloatArray?, ly: FloatArray?, gesture: String, conf: Float, present: Boolean) {
-        this.lx = lx
-        this.ly = ly
-        this.gesture = gesture
-        this.conf = conf
-        this.present = present
+    fun setResult(lx: FloatArray?, ly: FloatArray?, gesture: String, conf: Float, present: Boolean, handIndex: Int = 0) {
+        if (handIndex in hands.indices) {
+            val hand = hands[handIndex]
+            hand.lx = lx
+            hand.ly = ly
+            hand.gesture = gesture
+            hand.conf = conf
+            hand.present = present
+        }
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawStatus(canvas)
-        val xs = lx ?: return
-        val ys = ly ?: return
-        if (xs.size < 21 || ys.size < 21) return
+        
+        for ((idx, hand) in hands.withIndex()) {
+            val xs = hand.lx ?: continue
+            val ys = hand.ly ?: continue
+            if (xs.size < 21 || ys.size < 21) continue
 
-        val r = rotationDeg % 360
-        val outW = if (r == 90 || r == 270) imageHeight else imageWidth
-        val outH = if (r == 90 || r == 270) imageWidth else imageHeight
-        val scale = min(width * 1f / outW, height * 1f / outH)
-        val contentW = outW * scale
-        val contentH = outH * scale
-        val ox = (width - contentW) / 2f
-        val oy = (height - contentH) / 2f
-        // 预览画面做了水平镜像，这里同步镜像关键点（x -> 1-x），网格才能与画面重叠
-        val mx = { x: Float -> 1f - x }
+            // 设置当前手的颜色
+            linePaint.color = handColors[idx]
+            pointPaint.color = if (idx == 0) Color.YELLOW else Color.CYAN
 
-        for ((a, b) in HAND_CONNECTIONS) {
-            val x1 = ox + mx(xs[a]) * contentW
-            val y1 = oy + ys[a] * contentH
-            val x2 = ox + mx(xs[b]) * contentW
-            val y2 = oy + ys[b] * contentH
-            canvas.drawLine(x1, y1, x2, y2, linePaint)
-        }
-        for (i in xs.indices) {
-            val x = ox + mx(xs[i]) * contentW
-            val y = oy + ys[i] * contentH
-            canvas.drawCircle(x, y, 10f, pointPaint)
+            val r = rotationDeg % 360
+            val outW = if (r == 90 || r == 270) imageHeight else imageWidth
+            val outH = if (r == 90 || r == 270) imageWidth else imageHeight
+            val scale = min(width * 1f / outW, height * 1f / outH)
+            val contentW = outW * scale
+            val contentH = outH * scale
+            val ox = (width - contentW) / 2f
+            val oy = (height - contentH) / 2f
+            // 预览画面做了水平镜像，这里同步镜像关键点（x -> 1-x）
+            val mx = { x: Float -> 1f - x }
+
+            for ((a, b) in HAND_CONNECTIONS) {
+                val x1 = ox + mx(xs[a]) * contentW
+                val y1 = oy + ys[a] * contentH
+                val x2 = ox + mx(xs[b]) * contentW
+                val y2 = oy + ys[b] * contentH
+                canvas.drawLine(x1, y1, x2, y2, linePaint)
+            }
+            for (i in xs.indices) {
+                val x = ox + mx(xs[i]) * contentW
+                val y = oy + ys[i] * contentH
+                canvas.drawCircle(x, y, 10f, pointPaint)
+            }
         }
     }
 
     private fun drawStatus(canvas: Canvas) {
-        val label = if (present) {
-            if (gesture.isNotEmpty()) {
-                val (cn, emoji) = GESTURE_LABELS[gesture] ?: (gesture to "🫠")
-                "识别正常 · $cn $emoji · ${"%.0f".format(conf * 100)}%"
-            } else {
-                "已追踪 · 未知手势"
+        val presentHands = hands.filter { it.present }
+        val handCount = presentHands.size
+        
+        val label = if (handCount > 0) {
+            val handLabels = presentHands.mapIndexed { idx, hand ->
+                val displayName = hand.gesture.ifEmpty { "未知" }
+                val (cn, emoji) = GESTURE_LABELS[displayName] ?: (displayName to "🫠")
+                "$cn $emoji"
             }
+            "${handCount}手: ${handLabels.joinToString(" | ")}"
         } else {
             "未识别"
         }
         val pad = 24f
         val textW = textPaint.measureText(label)
         val bg = RectF(pad - 12f, pad - 10f, pad + textW + 42f, pad + 40f)
-        badgePaint.color = if (present) Color.parseColor("#CC00AA00") else Color.parseColor("#CCAA0000")
+        badgePaint.color = if (handCount > 0) Color.parseColor("#CC00AA00") else Color.parseColor("#CCAA0000")
         canvas.drawRoundRect(bg, 20f, 20f, badgePaint)
-        dotPaint.color = if (present) Color.GREEN else Color.RED
+        dotPaint.color = if (handCount > 0) Color.GREEN else Color.RED
         canvas.drawCircle(pad + 10f, pad + 15f, 10f, dotPaint)
         canvas.drawText(label, pad + 28f, pad + 26f, textPaint)
     }
