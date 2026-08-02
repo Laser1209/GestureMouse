@@ -658,6 +658,17 @@ def main():
 
             video_window = VideoWindow()
             video_window.set_mirror_display(mirror_display)
+            # ===== 挂 GM_LOGO.png (项目根目录):
+            # ROOT = pc, 所以上一级 = 项目根 (D:\手势控制电脑demo\)
+            PROJECT_ROOT = os.path.dirname(ROOT)
+            logo_path = os.path.join(PROJECT_ROOT, "GM_LOGO.png")
+            logo_msg = video_window.set_logo(logo_path)
+            if logo_msg:
+                # 全部转 ASCII tag, 避免 CMD 编码炸 (之前的编码修复规则一致)
+                if logo_msg.startswith("ok:"):
+                    print(f"[LOGO] {logo_msg} path={logo_path}")
+                else:
+                    print(f"[LOGO] {logo_msg} (skipped, safe fallback no logo)")
             # 交互区域可视化
             zone_cfg = gmap_cfg.get("interaction_zone", {})
             if zone_cfg.get("enabled", False):

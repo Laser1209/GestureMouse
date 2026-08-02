@@ -7,11 +7,9 @@ PC 端视频窗口 + 骨架渲染 + 实时状态反馈
 """
 from collections import deque
 import numpy as np
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer
-from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QFont, QBrush, QPolygonF
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QPointF
+from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QFont, QBrush, QPolygonF, QPixmap, QIcon
 from PyQt6.QtWidgets import QWidget
-from PyQt6.QtGui import QPolygonF
-from PyQt6.QtCore import QPointF
 
 HAND_CONNECTIONS = [
     (0, 1), (1, 2), (2, 3), (3, 4),
@@ -45,6 +43,7 @@ class VideoWindow(QWidget):
         self._interaction_zone = None  # (x_min, y_min, x_max, y_max) 归一化
         self._fps = 0.0
         self._frame_count = 0
+        self._logo_pixmap = None  # LOGO 水印 (可空, 不存在则完全不绘制)
         # 接收端丢帧: worker 发得再快, render 队列永远只留最新 1 帧; 旧的直接丢.
         self._latest = deque(maxlen=1)
         self._fps_timer = QTimer(self)
@@ -56,6 +55,23 @@ class VideoWindow(QWidget):
         self._render_timer.timeout.connect(self._flush_latest)
         self._render_timer.start(30)
         self.update_signal.connect(self._on_update)
+
+    def set_logo(self, logo_path):
+        """挂载 LOGO:
+        - 成功: 任务栏/Alt+Tab 显示这个图标, 画面左上角加半透明水印
+        - 失败 (文件不存在/损坏/非图片): 静默跳过, 不影响主功能
+        """
+        if not logo_path:
+            return "skip: empty path"
+        pm = QPixmap(logo_path)
+        if pm.isNull():
+            return f"skip: QPixmap null (file missing or invalid: {logo_path})"
+        self._logo_pixmap = pm
+        try:
+            self.setWindowIcon(QIcon(pm))
+        except Exception:
+            pass
+        return f"ok: loaded logo {pm.width()}x{pm.height()}"
 
     def set_mirror_display(self, enabled):
         self._mirror_display = enabled
@@ -270,6 +286,23 @@ class VideoWindow(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(int(rect_x), int(rect_y), int(rect_w), int(rect_h))
 
+    def _draw_logo_watermark(self, p, win_w, win_h):
+        """左上角 LOGO 水印 (alpha=0.82, 不挡骨架/面板, 保持原图比例)"""
+        logo = self._logo_pixmap
+        if logo is None or logo.isNull():
+            return
+        target_max_h = min(max(96, int(win_h * 0.18)), 180)
+        ratio = logo.width() / logo.height()
+        h = target_max_h
+        w = max(1, int(h * ratio))
+        pad = 16
+        p.save()
+        try:
+            p.setOpacity(0.82)
+            p.drawPixmap(pad, pad, w, h, logo)
+        finally:
+            p.restore()
+
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -313,5 +346,8 @@ class VideoWindow(QWidget):
         win_w = self.width()
         win_h = self.height()
         self._draw_status_panel(p, kp, win_w, win_h)
+
+        # 左上角 LOGO 水印 (保留, 不画居中欢迎页大LOGO)
+        self._draw_logo_watermark(p, win_w, win_h)
 
         p.end()

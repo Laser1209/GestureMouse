@@ -5,7 +5,7 @@ REM IMPORTANT: file MUST be saved with CRLF line endings, ANSI/ASCII encoding
 cd /d "%~dp0"
 set "PROJECT_ROOT=%CD%\"
 set "SERVER_DIR=%PROJECT_ROOT%pc\server"
-set "RUN_LOG=%PROJECT_ROOT%_last_run.log"
+set "RUN_LOG=%PROJECT_ROOT%dev\logs\_last_run.log"
 set "PYTHON_EXE=python"
 
 echo.
@@ -24,6 +24,29 @@ if errorlevel 1 goto :ERR_PY_MISSING
 if errorlevel 1 goto :ERR_PY_STUB
 
 if not exist "%SERVER_DIR%\main.py" goto :ERR_NO_MAIN
+
+REM ====== 控制台窗口也挂 GM_LOGO 图标 (2026-08-03) ======
+REM 步骤:
+REM   1) _build_console_icon.py : GM_LOGO.png -> GM_LOGO.ico (Pillow优先, PyQt6兜底)
+REM      - 有缓存 (ico比png新) 就直接 skip, 基本 0 耗时
+REM      - 任何失败 (无依赖/无png) 都不会 abort, 只打印 skip 行
+REM   2) _set_console_icon.py : 调 Win32 SendMessageTimeout(WM_SETICON) + SetConsoleIcon
+REM      - 改两个地方: 窗口左上角小图标 (16px) + 任务栏/Alt+Tab 大图标 (256px)
+set "GM_LOGO_ICO=%PROJECT_ROOT%GM_LOGO.ico"
+set "BUILD_ICON=%PROJECT_ROOT%dev\_build_console_icon.py"
+set "SET_ICON=%PROJECT_ROOT%dev\_set_console_icon.py"
+if exist "%BUILD_ICON%" (
+  echo.
+  echo  [LOGO] Build console ico: %GM_LOGO_ICO%
+  %PYTHON_EXE% "%BUILD_ICON%"
+)
+if exist "%SET_ICON%" if exist "%GM_LOGO_ICO%" (
+  echo  [LOGO] Apply console ico to this window: %GM_LOGO_ICO%
+  %PYTHON_EXE% "%SET_ICON%" "%GM_LOGO_ICO%"
+)
+REM ====== END console icon ======
+
+echo.
 
 :ASK_MODE
 echo.

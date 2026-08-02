@@ -13,7 +13,8 @@ import os
 import ast
 import re
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# dev/ subfolder: project root is parent of this file's directory
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAIN = os.path.join(HERE, "pc", "server", "main.py")
 print("A) Syntax compile check:", MAIN)
 with open(MAIN, "r", encoding="utf-8") as f:

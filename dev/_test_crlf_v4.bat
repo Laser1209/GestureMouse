@@ -1,10 +1,11 @@
 @echo off
 REM Test CRLF bat launcher (standalone, no user input) -- simulates mode 2
 setlocal EnableExtensions EnableDelayedExpansion
-cd /d "%~dp0"
+REM dev/ subfolder: go up one level to project root
+cd /d "%~dp0.."
 set "PROJECT_ROOT=%CD%\"
 set "SERVER_DIR=%PROJECT_ROOT%pc\server"
-set "RUN_LOG=%PROJECT_ROOT%_last_run.log"
+set "RUN_LOG=%PROJECT_ROOT%dev\logs\_test_crlf_v4_run.log"
 set "PYTHON_EXE=python"
 
 echo.

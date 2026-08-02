@@ -1,10 +1,11 @@
 @echo off
 REM Local webcam latency validation: no phone needed, immediately frames
 setlocal EnableExtensions EnableDelayedExpansion
-cd /d "%~dp0"
+REM dev/ subfolder: go up one level to project root
+cd /d "%~dp0.."
 set "PROJECT_ROOT=%CD%\"
 set "SERVER_DIR=%PROJECT_ROOT%pc\server"
-set "RUN_LOG=%PROJECT_ROOT%_lat_webcam_run.log"
+set "RUN_LOG=%PROJECT_ROOT%dev\logs\_lat_webcam_run.log"
 set "PYTHON_EXE=python"
 if exist "%RUN_LOG%" del /f /q "%RUN_LOG%" 2>nul
 
