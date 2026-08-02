@@ -9,6 +9,12 @@ set "RUN_LOG=%PROJECT_ROOT%dev\logs\_last_run.log"
 set "PYTHON_EXE=python"
 
 echo.
+echo     ______                __                  __  ___                    
+echo    / ____/_  _____  _____/ /________  _____  /  ^|/  /___  __  __________ 
+echo   / / __/ / / / _ \/ ___/ __/ ___/ / / / _ \/ /^|_/ / __ \/ / / / ___/ _ \ 
+echo  / /_/ / /_/ /  __(__  ) /_/ /  / /_/ /  __/ /  / / /_/ / /_/ (__  )  __/ 
+echo  \____/\__,_/\___/____/\__/_/   \__,_/\___/_/  /_/\____/\__,_/____/\___/
+echo.
 echo  Project root = %PROJECT_ROOT%
 echo  Server dir   = %SERVER_DIR%
 echo  Log file     = %RUN_LOG%
@@ -25,13 +31,7 @@ if errorlevel 1 goto :ERR_PY_STUB
 
 if not exist "%SERVER_DIR%\main.py" goto :ERR_NO_MAIN
 
-REM ====== 控制台窗口也挂 GM_LOGO 图标 (2026-08-03) ======
-REM 步骤:
-REM   1) _build_console_icon.py : GM_LOGO.png -> GM_LOGO.ico (Pillow优先, PyQt6兜底)
-REM      - 有缓存 (ico比png新) 就直接 skip, 基本 0 耗时
-REM      - 任何失败 (无依赖/无png) 都不会 abort, 只打印 skip 行
-REM   2) _set_console_icon.py : 调 Win32 SendMessageTimeout(WM_SETICON) + SetConsoleIcon
-REM      - 改两个地方: 窗口左上角小图标 (16px) + 任务栏/Alt+Tab 大图标 (256px)
+
 set "GM_LOGO_ICO=%PROJECT_ROOT%GM_LOGO.ico"
 set "BUILD_ICON=%PROJECT_ROOT%dev\_build_console_icon.py"
 set "SET_ICON=%PROJECT_ROOT%dev\_set_console_icon.py"
