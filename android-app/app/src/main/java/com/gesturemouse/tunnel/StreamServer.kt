@@ -4,6 +4,7 @@ import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.util.Log
 import com.gesturemouse.media.StreamPacket
+import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.LinkedBlockingQueue
@@ -97,7 +98,7 @@ class StreamServer(
 
     private fun buildHeader(config: ByteArray): ByteArray {
         val codecName = "avc".toByteArray(Charsets.UTF_8)
-        val bos = java.io.ByteArrayOutputStream()
+        val bos = ByteArrayOutputStream()
         val out = DataOutputStream(bos)
         out.writeByte(2)
         out.writeInt(width)
