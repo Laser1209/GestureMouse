@@ -18,6 +18,7 @@ from hand_tracker import HandResult
 # ML 分类器 + 投票 (v6 新增)
 from ml_classifier import MLGestureClassifier
 from gesture_voter import GestureVoter
+from quad_map import map_to_screen as quad_map_to_screen, inside_quad
 
 
 @dataclass
@@ -138,6 +139,29 @@ class GestureMapper:
         self._last_ny = 0.0
         self._prev_nx = 0.0
         self._prev_ny = 0.0
+        # snap_targeting 状态 (alpha)
+        snap = cfg.get("snap_targeting", {})
+        self._snap_enabled = snap.get("enabled", True)
+        self._quad_enabled = snap.get("quad_enabled", False)
+        self._dead = float(snap.get("dead_zone", self._dead))
+        self._last_dead_nx = None
+        self._last_dead_ny = None
+        self._last_cursor_abs = None
+        q = snap.get("quad", {})
+        self._quad_corners = [
+            tuple(q.get("tl", [0.15, 0.15])),
+            tuple(q.get("tr", [0.85, 0.15])),
+            tuple(q.get("br", [0.85, 0.85])),
+            tuple(q.get("bl", [0.15, 0.85])),
+        ]
+        self._dwell_enabled = snap.get("dwell_enabled", True)
+        self._dwell_ms = int(snap.get("dwell_ms", 600))
+        self._lock_radius_px = float(snap.get("lock_radius_px", 18))
+        self._magnet_enabled = snap.get("magnet_enabled", False)
+        self._magnet_grid_px = float(snap.get("magnet_grid_px", 4))
+        self._last_target_cursor = None
+        self._dwell_since = None
+        self._dwell_fire = False
         self._counter = {}
         self._fired = {}
         self._last_click_ms = {}
@@ -314,15 +338,62 @@ class GestureMapper:
             return (x, y)
 
         # --- absolute 模式 ---
-        # 1) 1:1 把 [0,1] → [0, sw] x [0, sh]
-        x, y = nx * sw, ny * sh
-        # 2) 可选 abs_gain: 以屏幕中心为锚放大 (1.0 = 无放大, 手势区域 = 整个屏幕)
-        if self._abs_gain and self._abs_gain != 1.0:
-            x = sw / 2.0 + (x - sw / 2.0) * self._abs_gain
-            y = sh / 2.0 + (y - sh / 2.0) * self._abs_gain
+        # 1) 四边形控制区域: 手在四边形内 -> 映射到全屏 (可控性核心)
+        if self._snap_enabled and self._quad_enabled:
+            if inside_quad((nx, ny), self._quad_corners):
+                x, y = quad_map_to_screen((nx, ny), self._quad_corners, sw, sh)
+            else:
+                # 手在四边形外: 保持上次光标, 不跳
+                if self._last_cursor_abs is not None:
+                    return self._last_cursor_abs
+                x, y = nx * sw, ny * sh
+        else:
+            # 2) 无四边形: 1:1 全屏铺满
+            x, y = nx * sw, ny * sh
+            # 3) 可选 abs_gain: 以屏幕中心为锚放大
+            if self._abs_gain and self._abs_gain != 1.0:
+                x = sw / 2.0 + (x - sw / 2.0) * self._abs_gain
+                y = sh / 2.0 + (y - sh / 2.0) * self._abs_gain
+        # 4) 死区防抖 (absolute 模式补上): 归一化位移小于阈值则不动
+        if self._dead > 0:
+            if (self._last_dead_nx is not None and self._last_dead_ny is not None and
+                    abs(nx - self._last_dead_nx) < self._dead and
+                    abs(ny - self._last_dead_ny) < self._dead and
+                    self._last_cursor_abs is not None):
+                return self._last_cursor_abs
+            self._last_dead_nx, self._last_dead_ny = nx, ny
+        self._last_cursor_abs = (x, y)
         x = max(0.0, min(sw, x))
         y = max(0.0, min(sh, y))
         return (x, y)
+
+    def _apply_targeting(self, nx, ny, cursor, now):
+        """磁铁网格 + 停留自动点击 (左键)。返回可能被吸附后的 cursor。"""
+        if not self._snap_enabled:
+            self._dwell_since = None
+            self._dwell_fire = False
+            return cursor
+        # 磁铁网格: 慢速时把光标吸附到细网格 (可选)
+        if self._magnet_enabled and self._magnet_grid_px > 0:
+            g = self._magnet_grid_px
+            cursor = (round(cursor[0] / g) * g, round(cursor[1] / g) * g)
+        # 停留检测: 光标在锁定半径内保持 dwell_ms 即触发左键
+        if self._last_target_cursor is None:
+            self._last_target_cursor = cursor
+            self._dwell_since = now
+        dist = math.hypot(cursor[0] - self._last_target_cursor[0],
+                          cursor[1] - self._last_target_cursor[1])
+        if dist <= self._lock_radius_px:
+            if self._dwell_since is None:
+                self._dwell_since = now
+            if self._dwell_enabled and (now - self._dwell_since) >= self._dwell_ms:
+                if not self._dwell_fire:
+                    self._dwell_fire = True
+                self._dwell_since = None  # 复位, 避免连续点击
+        else:
+            self._dwell_since = None
+            self._last_target_cursor = cursor
+        return cursor
 
     # ===== 捏合检测 =====
 
@@ -597,6 +668,7 @@ class GestureMapper:
         fingertip = lms[self._cp]
         nx, ny = self._smooth_dynamic(fingertip[0], fingertip[1])
         cursor = self._map_cursor(nx, ny)
+        cursor = self._apply_targeting(nx, ny, cursor, now)
         out.cursor = cursor
         self._state = self.TRACKING
         self._last_nx, self._last_ny = nx, ny
@@ -604,9 +676,8 @@ class GestureMapper:
         states = self._finger_states(lms)
         actions = out.actions
 
-        # ===== 单指弯曲控制 (最高优先级: 用户指定的最后一批调整)
-        #   食指弯曲 → 按住左键; 食指伸直 → 释放左键
-        #   中指弯曲 → 按住右键; 中指伸直 → 释放右键
+        # ===== 单指弯曲控制 (最高优先级)
+        #   中指弯曲 → 单击右键 (边沿触发)
         #   无名指弯曲 → 持续向下滚动 (节流)
         #   小拇指弯曲 → 持续向上滚动 (节流)
         # states[name] == True 表示 伸直, False 表示 弯曲
@@ -624,26 +695,9 @@ class GestureMapper:
                 self._bend_counter[fname] = 0
             confirmed_bent[fname] = self._bend_counter[fname] >= self._bend_confirm_frames
 
-        # 食指 / 中指: 边沿触发 (press → 按住; release → 抬起
-        for fname, button in (("index", "left"), ("middle", "right")):
-            now_bent = confirmed_bent[fname]
-            prev_bent = self._prev_finger_bent[fname]
-            if now_bent and not prev_bent:
-                # 按下
-                actions.append(("press", button))
-                if fname == "index":
-                    self._held_left = True
-                    self._pinch_active = None
-                else:
-                    self._held_right = True
-                    self._pinch_active = None
-            elif (not now_bent) and prev_bent:
-                # 释放
-                actions.append(("release", button))
-                if fname == "index":
-                    self._held_left = False
-                else:
-                    self._held_right = False
+        # 中指弯曲 -> 所在位置单击右键 (边沿触发)
+        if confirmed_bent["middle"] and not self._prev_finger_bent["middle"]:
+            actions.append(("click", "right"))
 
         # 无名指 / 小拇指: 持续触发 (节流)
         ring_bent  = confirmed_bent["ring"]
@@ -661,6 +715,12 @@ class GestureMapper:
 
         # 保存已确认的弯曲状态, 用于下次边沿检测
         self._prev_finger_bent = dict(confirmed_bent)
+
+        # 停留自动点击 (左键), 仅在无按住/无滚动时触发
+        if self._dwell_fire and not self._held_left and not self._held_right \
+                and not any(confirmed_bent.values()):
+            actions.append(("click", "left"))
+            self._dwell_fire = False
 
         # ===== 捏合检测 / 滚动 (仅当食指/中指/无名指/小拇指都未弯曲时, 保留原有方案作备用)
         pinch_bypass = (self._held_left or self._held_right or ring_bent or pinky_bent)
@@ -686,12 +746,12 @@ class GestureMapper:
                 if pinch_type and area >= contact_min and self._debounce_ready(now):
                     if pinch_type == "left":
                         if self._confirmed("pinch_left", True, self._finger_confirm_frames):
-                            if self._cooldown_ready("pinch_left", now, self._click_cooldown_ms):
-                                actions.append(("click", "left"))
+                            if not self._held_left:
+                                actions.append(("press", "left"))
                                 self._held_left = True
                                 self._pinch_active = "left"
                                 self._pinch_start_ts = now
-                                self._state = self.PINCH_LEFT
+                                self._state = self.DRAGGING
                                 self._fired["pinch_left"] = True
                     elif pinch_type == "right":
                         if self._confirmed("pinch_right", True, self._finger_confirm_frames):
@@ -727,14 +787,8 @@ class GestureMapper:
             else:
                 self._scroll_dir_current = None
 
-        # ===== 握拳双击 (与单指弯曲不冲突, 保持)
+        # ===== 张开手掌释放 (与单指弯曲不冲突, 保留兜底)
         flags = self._gesture_flags(hr, states)
-        if self._confirmed("fist_double", flags["fist"], self._finger_confirm_frames) and \
-           self._cooldown_ready("fist_double", now):
-            actions.append(("double_click",))
-            self._fired["fist_double"] = True
-
-        # ===== 张开手掌释放 (与单指弯曲不冲突, 保持兜底)
         if flags["open_palm"]:
             if self._held_left:
                 actions.append(("release", "left"))
@@ -747,14 +801,12 @@ class GestureMapper:
         # ===== 反馈数据: 同时显示单指弯曲状态
         active_gestures = []
         # 单指弯曲状态优先显示
-        if confirmed_bent["index"]:   active_gestures.append("食指弯(按住左键)")
-        if confirmed_bent["middle"]:  active_gestures.append("中指弯(按住右键)")
+        if confirmed_bent["middle"]:  active_gestures.append("中指弯(单击右键)")
         if confirmed_bent["ring"]:    active_gestures.append("无名指弯(下滚)")
         if confirmed_bent["pinky"]:   active_gestures.append("小拇指弯(上滚)")
-        if self._pinch_active == "left":      active_gestures.append("左键点击")
+        if self._pinch_active == "left":      active_gestures.append("左键拖动")
         if self._pinch_active == "right":     active_gestures.append("右键点击")
         if self._scroll_dir_current:          active_gestures.append(f"滚动:{self._scroll_dir_current}")
-        if flags["fist"]:                     active_gestures.append("握拳(双击)")
         if not active_gestures:               active_gestures.append("跟踪中")
 
         out.gesture_label = f"[{stable_gesture or ml_gesture}] " + "+".join(active_gestures)
@@ -765,12 +817,11 @@ class GestureMapper:
         # 新的单指弯曲控制说明
         help_texts = [
             f"{('大拇指' if self._control_is_thumb else '食指')} 移动 → 光标",
-            "食指  弯曲→按住左键 | 伸直→释放左键",
-            "中指  弯曲→按住右键 | 伸直→释放右键",
+            "食指+拇指 捏合 → 按住左键拖动, 松开抬起",
+            "中指 弯曲 → 单击右键",
             "无名指 弯曲 → 持续向下滚动",
             "小拇指 弯曲 → 持续向上滚动",
-            "握拳 → 双击 (保留)",
-            "张开手掌 → 强制释放所有按键",
+            "光标停留 → 自动左键点击",
         ]
 
         out.feedback = {

@@ -407,6 +407,38 @@ def main():
 
         return None  # 默认 ack (ok=true)
 
+    # ====== 校准回写: 四边形锚点 / 跟踪点 -> gesture_map.json, 并刷新 mapper ======
+    def save_calibration(anchors):
+        """把 4 锚点写回 gesture_map.json 的 snap_targeting.quad 并启用四边形。"""
+        names = ["tl", "tr", "br", "bl"]
+        quad = {names[i]: [round(float(x), 4), round(float(y), 4)]
+                for i, (x, y) in enumerate(anchors)}
+        try:
+            gmap_cfg.setdefault("snap_targeting", {})["quad"] = quad
+            gmap_cfg["snap_targeting"]["quad_calibrated"] = True
+            gmap_cfg["snap_targeting"]["quad_enabled"] = True
+            with open(os.path.join(args.config_dir, "gesture_map.json"),
+                      "w", encoding="utf-8") as f:
+                json.dump(gmap_cfg, f, ensure_ascii=False, indent=2)
+            print("[CALIB] saved 4 anchors to gesture_map.json")
+        except Exception as e:  # noqa: BLE001
+            print(f"[CALIB] save failed: {e!r}")
+
+    def save_control_point(kp):
+        try:
+            gmap_cfg["control_point"] = int(kp)
+            with open(os.path.join(args.config_dir, "gesture_map.json"),
+                      "w", encoding="utf-8") as f:
+                json.dump(gmap_cfg, f, ensure_ascii=False, indent=2)
+            print(f"[CALIB] control_point set to {kp}")
+        except Exception as e:  # noqa: BLE001
+            print(f"[CALIB] cp save failed: {e!r}")
+
+    def refresh_mapper():
+        nonlocal mapper
+        mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
+        print("[CALIB] mapper refreshed with new config")
+
     ks.set_command_handler(on_command)
     ks.set_on_client_connected(push_mobile_config)
     ks.start()
@@ -716,6 +748,16 @@ def main():
                     zone_cfg.get("x_max", 1.0),
                     zone_cfg.get("y_max", 1.0),
                 ))
+            # ===== 校准: 跟踪点选项/当前值 + 保存/刷新回调 (Task8) =====
+            video_window.set_control_point_options(
+                (gmap_cfg.get("snap_targeting", {})
+                 .get("control_point_options", [4, 8, 12, 16, 20])))
+            video_window.set_control_point(gmap_cfg.get("control_point", 4))
+            video_window.set_calibration_callbacks(
+                on_save=lambda anchors: (save_calibration(anchors),
+                                         refresh_mapper()),
+                on_control_point=lambda kp: (save_control_point(kp),
+                                             refresh_mapper()))
             video_window.show()
         threading.Thread(target=worker, daemon=True).start()
         threading.Thread(target=heartbeat, daemon=True).start()

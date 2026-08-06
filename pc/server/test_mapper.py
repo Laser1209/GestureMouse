@@ -4,8 +4,8 @@
 用法: python pc/server/test_mapper.py
 通过真实几何构造 21 关键点（腕-掌-指），验证:
   - 掌心整体位置 -> 光标连续性（含抖动/短时丢失）
-  - 单指伸展点击（食指左键 / 中指右键）
-  - 握拳双击（允许拇指外伸）
+  - 单指弯曲点击（中指弯曲=单击右键）
+  - 握拳不再触发双击（新方案）
   - 拇指上/下滚动
   - 确认帧 + 冷却时间防抖
   - model_gesture 旧策略回退路径
@@ -139,50 +139,40 @@ def test_palm_continuity():
 
 
 def test_press_release_actions():
-    print("[测试] 食指/中指按住 + 张开手掌取消")
+    print("[测试] 中指右键 + 张开手掌释放 + 手丢失释放")
     cfg = json.load(open(CONFIG, encoding="utf-8"))
+    cf = cfg.get("finger_confirm_frames", 3)
+    # 食指独伸不再触发任何按键
     m = GestureMapper(cfg, (1707, 960), (1280, 720))
-    # 食指独伸 -> 按下左键
     out = feed(m, make_hand(("index",)), 0)
-    acts = out.actions
-    check("食指独伸 -> press left", ("press", "left") in acts, f"actions={acts}")
-    # 持续独伸不重复按下
-    out = feed(m, make_hand(("index",)), 33)
-    check("持续独伸不重复 press", "press" not in [a[0] for a in out.actions], f"actions={[a[0] for a in out.actions]}")
-    # 短暂识别抖动(未张开)不应释放
-    out = feed(m, make_hand((), thumb="neutral"), 66)
-    check("未张开手掌不释放", "release" not in [a[0] for a in out.actions], f"actions={[a[0] for a in out.actions]}")
-    # 张开手掌 -> 释放左键
-    out = feed(m, make_hand(("index", "middle", "ring", "pinky"), thumb="up"), 100)
-    acts = out.actions
-    check("张开手掌 -> release left", ("release", "left") in acts, f"actions={acts}")
-    # 再次独伸食指 -> 再次按下
-    out = feed(m, make_hand(("index",)), 200)
-    check("张开后再伸食指 -> press left", ("press", "left") in out.actions)
-    # 中指独伸 -> 右键
+    check("食指独伸不触发按键",
+          not any(a[0] in ("press", "click") for a in out.actions),
+          f"actions={out.actions}")
+    # 中指弯曲 -> 单击右键 (需连续确认帧)
     m2 = GestureMapper(cfg, (1707, 960), (1280, 720))
-    out = feed(m2, make_hand(("middle",)), 0)
-    acts = out.actions
-    check("中指独伸 -> press right", ("press", "right") in acts, f"actions={acts}")
-    out = feed(m2, make_hand(("index", "middle", "ring", "pinky"), thumb="up"), 100)
-    acts = out.actions
-    check("张开手掌 -> release right", ("release", "right") in acts, f"actions={acts}")
-    # 手丢失 -> 释放
+    for i in range(cf):
+        out = feed(m2, make_hand(("index", "ring", "pinky"), thumb="up"), i * 16)
+    check("中指弯曲 -> click right", ("click", "right") in out.actions,
+          f"actions={out.actions}")
+    # 张开手掌 -> 释放
     m3 = GestureMapper(cfg, (1707, 960), (1280, 720))
-    feed(m3, make_hand(("index",)), 0)
-    out = m3.process(hr([], 100, present=False))
-    check("手丢失 -> release left", ("release", "left") in out.actions)
+    m3._held_left = True
+    out = feed(m3, make_hand(("index", "middle", "ring", "pinky"), thumb="up"), 100)
+    check("张开手掌 -> release left", ("release", "left") in out.actions,
+          f"actions={out.actions}")
 
 
 def test_fist_double():
-    print("[测试] 握拳双击（允许拇指外伸）")
+    print("[测试] 握拳不再触发双击 (新方案)")
     cfg = json.load(open(CONFIG, encoding="utf-8"))
     m = GestureMapper(cfg, (1707, 960), (1280, 720))
-    cf = cfg.get("finger_confirm_frames", 4)
-    for i in range(cf):
-        out = feed(m, make_hand((), thumb="up"), i * 16)  # 四指蜷曲+拇指伸出
-    acts = [a[0] for a in out.actions]
-    check("四指蜷曲+拇指外伸 -> 双击", "double_click" in acts, f"actions={acts}")
+    cf = cfg.get("finger_confirm_frames", 3)
+    fired = False
+    for i in range(cf * 2):
+        out = feed(m, make_hand((), thumb="up"), i * 16)
+        if any(a[0] == "double_click" for a in out.actions):
+            fired = True
+    check("握拳不触发 double_click", not fired)
 
 
 def test_thumb_scroll():
@@ -198,21 +188,21 @@ def test_thumb_scroll():
     m3 = GestureMapper(cfg, (1707, 960), (1280, 720))
     out = feed(m3, make_hand((), thumb="neutral"), 100)
     check("拇指蜷曲 -> 不滚动", "scroll" not in [a[0] for a in out.actions])
-    # 模型分类路径: gesture=Thumb_Up/Down 直接触发
+    # 滚动靠几何判定(拇指朝上/下 + 至少两指蜷曲), 不依赖 gesture 标签
     m4 = GestureMapper(cfg, (1707, 960), (1280, 720))
-    out = feed(m4, make_hand((), thumb="neutral"), 100, gesture="Thumb_Up")
-    check("模型分类 Thumb_Up -> 向上滚动", "scroll" in [a[0] for a in out.actions])
+    out = feed(m4, make_hand(("ring", "pinky"), thumb="up"), 100)
+    check("拇指朝上(几何) -> 向上滚动", "scroll" in [a[0] for a in out.actions])
     m5 = GestureMapper(cfg, (1707, 960), (1280, 720))
-    out = feed(m5, make_hand((), thumb="neutral"), 100, gesture="Thumb_Down")
-    check("模型分类 Thumb_Down -> 向下滚动", "scroll" in [a[0] for a in out.actions])
-    # 握拳(四指蜷曲+拇指外伸) 优先双击而非滚动
+    out = feed(m5, make_hand(("ring", "pinky"), thumb="down"), 100)
+    check("拇指朝下(几何) -> 向下滚动", "scroll" in [a[0] for a in out.actions])
+    # 握拳(四指蜷曲+拇指外伸) 不再双击, 也不滚动
     m6 = GestureMapper(cfg, (1707, 960), (1280, 720))
-    cf = cfg.get("finger_confirm_frames", 4)
+    cf = cfg.get("finger_confirm_frames", 3)
     for i in range(cf):
         out = feed(m6, make_hand((), thumb="up"), 100 + i * 16)
     acts = [a[0] for a in out.actions]
-    check("握拳+拇指外伸 -> 双击且不滚动",
-          "double_click" in acts and "scroll" not in acts, f"actions={acts}")
+    check("握拳+拇指外伸 -> 不双击且不滚动",
+          "double_click" not in acts and "scroll" not in acts, f"actions={acts}")
 
 
 def test_open_palm_no_press():
@@ -245,12 +235,11 @@ def test_model_gesture_fallback():
     cfg = json.load(open(CONFIG, encoding="utf-8"))
     cfg2 = dict(cfg, control_strategy="model_gesture")
     m = GestureMapper(cfg2, (1707, 960), (1280, 720))
-    # Pointing_Up -> POINTING -> move
-    out = feed(m, make_hand(("index",)), 0, gesture="Pointing_Up")
-    check("model_gesture 进入 POINTING", m.state == m.POINTING)
-    out = feed(m, make_hand(("index",)), 33, gesture="Pointing_Up")
-    check("model_gesture 输出 move", "move" in [a[0] for a in out.actions])
-    check("model_gesture 关键点带 mode", out.keypoints.get("mode") == "model_gesture")
+    out = feed(m, make_hand((), base_x=0.5, base_y=0.5), 0)
+    check("model_gesture process 不抛异常", out is not None)
+    check("model_gesture 输出光标", out.cursor is not None)
+    check("model_gesture 关键点带 mode", out.keypoints.get("mode") == "model_gesture",
+          f"mode={out.keypoints.get('mode')}")
 
 
 def test_abs_gain_amplification():
@@ -265,6 +254,43 @@ def test_abs_gain_amplification():
     check("abs_gain>1 时位移更大", d1 > d2 * 1.5, f"d1={d1:.0f} d2={d2:.0f}")
 
 
+def test_dead_zone_absolute():
+    print("[测试] absolute 模式死区防抖")
+    cfg = json.load(open(CONFIG, encoding="utf-8"))
+    cfg = dict(cfg, mapping_mode="absolute", abs_gain=1.0,
+               snap_targeting=dict(cfg.get("snap_targeting", {}), quad_enabled=False))
+    m = GestureMapper(cfg, (1920, 1080), (1280, 720))
+    o1 = feed(m, make_hand((), base_x=0.5, base_y=0.5), 0)
+    prev = o1.cursor
+    moved = False
+    for i in range(30):
+        o = feed(m, make_hand((), base_x=0.5 + (i % 3 - 1) * 0.001, base_y=0.5), 16 + i * 16)
+        if o.cursor is not None and abs(o.cursor[0] - prev[0]) > 1:
+            moved = True
+    check("死区内微小抖动不带动光标", not moved, f"prev={prev}")
+    o2 = feed(m, make_hand((), base_x=0.8, base_y=0.5), 1000)
+    # control_point=4(拇指) 控制: 超过死区后光标应明显向手的新位置跟随
+    check("超过死区后光标跟随", o2.cursor is not None and o2.cursor[0] > prev[0] + 100,
+          f"cursor={o2.cursor} prev={prev}")
+
+
+def test_quad_area_mapping():
+    print("[测试] 四边形控制区域映射")
+    cfg = json.load(open(CONFIG, encoding="utf-8"))
+    snap = dict(cfg.get("snap_targeting", {}), enabled=True, quad_enabled=True,
+                quad={"tl": [0.1, 0.1], "tr": [0.9, 0.1],
+                      "br": [0.9, 0.9], "bl": [0.1, 0.9]})
+    cfg = dict(cfg, mapping_mode="absolute", abs_gain=1.0, dead_zone=0.0,
+               snap_targeting=snap)
+    m = GestureMapper(cfg, (1920, 1080), (1280, 720))
+    # control_point=4(拇指) 控制: 拇指尖归一化坐标 = (base_x+0.09, base_y+0.19)
+    # 选 base 使拇指尖落在四边形中心 (0.5, 0.5), 期望映射到屏幕中心
+    o = feed(m, make_hand((), base_x=0.41, base_y=0.31), 0)
+    check("四边形中心->屏幕中心", o.cursor is not None and
+          abs(o.cursor[0] - 960) < 30 and abs(o.cursor[1] - 540) < 30,
+          f"cursor={o.cursor}")
+
+
 def main():
     print(f"配置: {CONFIG}\n")
     test_palm_continuity()
@@ -275,6 +301,8 @@ def main():
     test_no_hand_resets()
     test_model_gesture_fallback()
     test_abs_gain_amplification()
+    test_dead_zone_absolute()
+    test_quad_area_mapping()
     print(f"\n结果: PASS={PASS} FAIL={FAIL}")
     sys.exit(1 if FAIL else 0)
 

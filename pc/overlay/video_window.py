@@ -6,6 +6,7 @@ PC 端视频窗口 + 骨架渲染 + 实时状态反馈
 - 显示不影响主跟随, 鼠标移动手势识别/识别/控制 (手势控制.
 """
 from collections import deque
+import math
 import numpy as np
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QPointF
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QFont, QBrush, QPolygonF, QPixmap, QIcon
@@ -41,6 +42,15 @@ class VideoWindow(QWidget):
         self._keypoints = None
         self._mirror_display = True
         self._interaction_zone = None  # (x_min, y_min, x_max, y_max) 归一化
+        self._calib_mode = False
+        self._recording_anchors = False
+        self._anchor_index = 0
+        self._anchors = []            # 已录入锚点 (视频原始归一化坐标, 已去镜像)
+        self._calib_callbacks = {}    # {"on_save": fn, "on_control_point": fn}
+        self._control_point = 4
+        self._control_point_options = [4, 8, 12, 16, 20]
+        self._anchor_hold_since = None
+        self._anchor_hold_pos = None
         self._fps = 0.0
         self._frame_count = 0
         self._logo_pixmap = None  # LOGO 水印 (可空, 不存在则完全不绘制)
@@ -55,6 +65,7 @@ class VideoWindow(QWidget):
         self._render_timer.timeout.connect(self._flush_latest)
         self._render_timer.start(30)
         self.update_signal.connect(self._on_update)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def set_logo(self, logo_path):
         """挂载 LOGO:
@@ -79,6 +90,16 @@ class VideoWindow(QWidget):
     def set_interaction_zone(self, zone):
         self._interaction_zone = zone
 
+    def set_calibration_callbacks(self, on_save=None, on_control_point=None):
+        self._calib_callbacks["on_save"] = on_save
+        self._calib_callbacks["on_control_point"] = on_control_point
+
+    def set_control_point(self, kp):
+        self._control_point = int(kp)
+
+    def set_control_point_options(self, options):
+        self._control_point_options = list(options)
+
     def _update_fps(self):
         self._fps = self._frame_count
         self._frame_count = 0
@@ -94,7 +115,62 @@ class VideoWindow(QWidget):
         self._frame = frame
         self._keypoints = keypoints
         self._frame_count += 1
+        if self._calib_mode and self._recording_anchors:
+            self._maybe_capture_anchor(self._frame, self._keypoints)
         self.update()
+
+    def _control_point_display(self, kp, ox, oy, draw_w, draw_h):
+        """返回当前跟踪点的手势显示坐标。无手/越界返回 None。"""
+        if not kp:
+            return None
+        hands = kp.get("hands")
+        if isinstance(hands, list) and hands:
+            lx = hands[0].get("lx", [])
+            ly = hands[0].get("ly", [])
+        else:
+            lx = kp.get("lx", [])
+            ly = kp.get("ly", [])
+        if len(lx) <= self._control_point:
+            return None
+        x = lx[self._control_point]
+        y = ly[self._control_point]
+        if self._mirror_display:
+            x = 1.0 - x
+        return (ox + x * draw_w, oy + y * draw_h)
+
+    def _maybe_capture_anchor(self, frame, keypoints):
+        """跟踪点在某位置停留 ~1s 则记录该锚点并推进到下一个。"""
+        if not frame or keypoints is None:
+            return
+        import time as _t
+        now = _t.monotonic()
+        h, w = frame.shape[:2]
+        ox, oy, draw_w, draw_h = self._letterbox(w, h)
+        disp = self._control_point_display(keypoints, ox, oy, draw_w, draw_h)
+        if disp is None:
+            self._anchor_hold_since = None
+            return
+        if self._anchor_hold_since is None:
+            self._anchor_hold_since = now
+            self._anchor_hold_pos = disp
+            return
+        moved = math.hypot(disp[0] - self._anchor_hold_pos[0],
+                           disp[1] - self._anchor_hold_pos[1])
+        if moved > 4:
+            self._anchor_hold_since = now
+            self._anchor_hold_pos = disp
+            return
+        if now - self._anchor_hold_since >= 1.0:
+            raw_x = disp[0] / draw_w
+            raw_y = disp[1] / draw_h
+            if self._mirror_display:
+                raw_x = 1.0 - raw_x
+            self._anchors.append((raw_x, raw_y))
+            self._anchor_index += 1
+            self._anchor_hold_since = None
+            self._anchor_hold_pos = None
+            if self._anchor_index >= 4:
+                self._recording_anchors = False
 
     def _letterbox(self, img_w, img_h):
         win_w = self.width()
@@ -286,6 +362,29 @@ class VideoWindow(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(int(rect_x), int(rect_y), int(rect_w), int(rect_h))
 
+    def _draw_calibration_overlay(self, p, ox, oy, draw_w, draw_h):
+        labels = ["TL", "TR", "BR", "BL"]
+        for i, (ax, ay) in enumerate(self._anchors):
+            sx = ox + (ax if not self._mirror_display else 1.0 - ax) * draw_w
+            sy = oy + ay * draw_h
+            p.setBrush(QColor(100, 200, 255))
+            p.setPen(QPen(QColor(255, 255, 255), 1))
+            p.drawEllipse(int(sx) - 8, int(sy) - 8, 16, 16)
+            p.drawText(int(sx) - 12, int(sy) - 12, labels[i])
+        if self._recording_anchors and self._anchor_index < 4:
+            p.setPen(QColor(255, 255, 0))
+            p.drawText(ox + 10, oy + 30,
+                       f"[校准] 把跟踪点移到 <<{labels[self._anchor_index]}>> 位置并停留 1 秒")
+        if len(self._anchors) == 4:
+            pts = []
+            for ax, ay in self._anchors:
+                sx = ox + (ax if not self._mirror_display else 1.0 - ax) * draw_w
+                sy = oy + ay * draw_h
+                pts.append((int(sx), int(sy)))
+            p.setPen(QPen(QColor(100, 255, 100, 180), 2, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPolygon(QPolygonF([QPointF(x, y) for (x, y) in pts]))
+
     def _draw_logo_watermark(self, p, win_w, win_h):
         """左上角 LOGO 水印 (alpha=0.82, 不挡骨架/面板, 保持原图比例)"""
         logo = self._logo_pixmap
@@ -331,6 +430,9 @@ class VideoWindow(QWidget):
         # 交互区域
         self._draw_interaction_zone(p, ox, oy, draw_w, draw_h)
 
+        if self._calib_mode:
+            self._draw_calibration_overlay(p, ox, oy, draw_w, draw_h)
+
         # 骨架渲染
         if kp:
             if "hands" in kp:
@@ -351,3 +453,22 @@ class VideoWindow(QWidget):
         self._draw_logo_watermark(p, win_w, win_h)
 
         p.end()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Space:
+            self._calib_mode = not self._calib_mode
+            if not self._calib_mode:
+                self._recording_anchors = False
+            else:
+                self._recording_anchors = True
+                self._anchor_index = len(self._anchors)
+            self.update()
+        elif event.key() == Qt.Key.Key_Return and self._calib_mode:
+            self._save_calibration()
+        else:
+            super().keyPressEvent(event)
+
+    def _save_calibration(self):
+        cb = self._calib_callbacks.get("on_save")
+        if cb and len(self._anchors) == 4:
+            cb(self._anchors)
