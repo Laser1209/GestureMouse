@@ -10,3 +10,9 @@ dist/
 .vscode/
 *.iml
 .DS_Store
+
+# Reasonix 工具目录
+.reasonix/
+
+# 训练图鉴中的图片副本 (120MB, 不入库)
+metrics/training_eval/gesture_atlas/images/

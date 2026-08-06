@@ -15,6 +15,10 @@ from typing import Optional, Tuple
 
 from hand_tracker import HandResult
 
+# ML 分类器 + 投票 (v6 新增)
+from ml_classifier import MLGestureClassifier
+from gesture_voter import GestureVoter
+
 
 @dataclass
 class MapperOutput:
@@ -47,13 +51,14 @@ class GestureMapper:
 
     PALM_POINTS = (0, 5, 9, 13, 17)
 
-    # ===== 对齐 Android GestureClassifier 的阈值常量 =====
-    FINGER_EXTENDED_ANGLE = 135.0   # 食指/中指/无名指/小指伸直角度阈值
-    THUMB_EXTENDED_ANGLE = 130.0    # 拇指伸直角度阈值
+    # ===== 对齐 Android GestureClassifier 的阈值常量 (v5 优化) =====
+    FINGER_EXTENDED_ANGLE = 125.0   # 食指/中指/无名指/小指伸直角度阈值
+    THUMB_EXTENDED_ANGLE = 155.0    # 拇指伸直角度阈值
     THUMB_EXTENDED_DIST = 0.35      # 拇指尖到食指根归一化距离阈值
-    PINCH_MIN_ANGLE = 90.0          # 捏合候选最小角度(半弯曲)
-    PINCH_MAX_ANGLE = 130.0         # 捏合候选最大角度
-    PINCH_DIST_THRESHOLD = 0.12     # 捏合 3D 距离阈值(归一化)
+    PINCH_MIN_ANGLE = 70.0          # 捏合候选最小角度
+    PINCH_MAX_ANGLE = 150.0         # 捏合候选最大角度
+    PINCH_DIST_THRESHOLD = 0.40     # 拇指捏合 3D 距离阈值(归一化)
+    FINGER_PINCH_DIST_THRESHOLD = 0.15  # 非拇指捏合距离阈值(更严格)
 
     CONNECTIONS = [
         (0, 1), (1, 2), (2, 3), (3, 4),
@@ -152,6 +157,10 @@ class GestureMapper:
         self._bend_counter = {"index": 0, "middle": 0, "ring": 0, "pinky": 0}
         self._last_bend_scroll_ts = 0.0
         self._update_mapping()
+
+        # v6 ML 分类器 + 投票
+        self._ml_classifier = MLGestureClassifier()
+        self._gesture_voter = GestureVoter(window_size=5, confirm_frames=3)
 
     @property
     def state(self):
@@ -357,54 +366,50 @@ class GestureMapper:
             (12, 16, "middle", "ring", "right"),
         ]
         for idx1, idx2, f1, f2, mouse_btn in pairs:
-            if not self._is_pinch_candidate(angles[f1]) or not self._is_pinch_candidate(angles[f2]):
+            # v5: 至少一根手指角度 > 80° (不是完全卷曲)
+            if angles.get(f1, 0) < 80.0 and angles.get(f2, 0) < 80.0:
                 continue
             d = self._dist3d(lms[idx1], lms[idx2]) / palm_w
-            if d < self.PINCH_DIST_THRESHOLD and d < best_d:
+            if d < self.FINGER_PINCH_DIST_THRESHOLD and d < best_d:
                 best_d = d
                 best_type = mouse_btn
 
         if best_type is None:
             return None, 0.0
-        area = max(0.0, 1.0 - best_d / self.PINCH_DIST_THRESHOLD)
+        area = max(0.0, 1.0 - best_d / self.FINGER_PINCH_DIST_THRESHOLD)
         return best_type, area
 
     def _detect_pinch_android_align(self, lms, states, angles, palm_w) -> Tuple[Optional[str], float]:
-        """食指控光标时, 对齐 Android GestureClassifier。"""
-        # 拇指独立伸出时不检测捏合 (防单指误判)
-        if states.get("thumb", False):
-            return None, 0.0
-
+        """食指控光标时, 对齐 Android GestureClassifier v5。
+        v5 改进: 不再要求拇指未伸出; 非拇指捏合增加角度守卫 + 更严格阈值。"""
         thumb_tip = lms[4]
         best_type = None
         best_d = float("inf")
 
-        # 拇指与各手指
+        # === 拇指与各手指 (始终检测, 不要求拇指未伸出) ===
         for tip_idx, fname in [(8, "index"), (12, "middle"), (16, "ring"), (20, "pinky")]:
-            if not self._is_pinch_candidate(angles[fname]):
-                continue
             d = self._dist3d(thumb_tip, lms[tip_idx]) / palm_w
             if d < self.PINCH_DIST_THRESHOLD and d < best_d:
                 best_d = d
                 best_type = "thumb_" + fname
 
-        # 非拇指成对
-        if best_type is None:
-            pair_targets = [
-                (8, 12, "index", "middle"),
-                (8, 16, "index", "ring"),
-                (8, 20, "index", "pinky"),
-                (12, 16, "middle", "ring"),
-                (12, 20, "middle", "pinky"),
-                (16, 20, "ring", "pinky"),
-            ]
-            for idx1, idx2, f1, f2 in pair_targets:
-                if not self._is_pinch_candidate(angles[f1]) or not self._is_pinch_candidate(angles[f2]):
-                    continue
-                d = self._dist3d(lms[idx1], lms[idx2]) / palm_w
-                if d < self.PINCH_DIST_THRESHOLD and d < best_d:
-                    best_d = d
-                    best_type = f1 + "_" + f2
+        # === 非拇指成对 (v5: 角度守卫 + 严格阈值) ===
+        pair_targets = [
+            (8, 12, "index", "middle"),
+            (8, 16, "index", "ring"),
+            (8, 20, "index", "pinky"),
+            (12, 16, "middle", "ring"),
+            (12, 20, "middle", "pinky"),
+            (16, 20, "ring", "pinky"),
+        ]
+        for idx1, idx2, f1, f2 in pair_targets:
+            # 至少一根手指角度 > 80° (不是完全卷曲)
+            if angles.get(f1, 0) < 80.0 and angles.get(f2, 0) < 80.0:
+                continue
+            d = self._dist3d(lms[idx1], lms[idx2]) / palm_w
+            if d < self.FINGER_PINCH_DIST_THRESHOLD and d < best_d:
+                best_d = d
+                best_type = f1 + "_" + f2
 
         if best_type is None:
             return None, 0.0
@@ -422,13 +427,14 @@ class GestureMapper:
         palm_w = self._palm_width(lms)
         if palm_w < 1e-6:
             return True
-        exit_th = self.PINCH_DIST_THRESHOLD * 1.5
+        exit_th_thumb = self.PINCH_DIST_THRESHOLD * 1.5
+        exit_th_finger = self.FINGER_PINCH_DIST_THRESHOLD * 1.5
         if self._pinch_active == "left":
             d = self._dist3d(lms[4], lms[8]) / palm_w
-            return d > exit_th
+            return d > exit_th_thumb  # 拇指-食指使用 thumb 阈值
         if self._pinch_active == "right":
             d = self._dist3d(lms[8], lms[12]) / palm_w
-            return d > exit_th
+            return d > exit_th_finger  # 食指-中指使用 finger 阈值
         return True
 
     # ===== 四方向滚动 =====
@@ -566,6 +572,7 @@ class GestureMapper:
             self._last_click_ms.clear()
             self._pinch_active = None
             self._scroll_dir_current = None
+            self._gesture_voter.reset()  # v6: 手消失时重置投票状态
             if self._held_left:
                 out.actions.append(("release", "left"))
                 self._held_left = False
@@ -581,6 +588,10 @@ class GestureMapper:
 
         if len(lms) <= self._cp:
             return out
+
+        # v6 ML 手势分类 + 滑动窗口投票
+        ml_gesture = self._ml_classifier.predict(lms)
+        stable_gesture = self._gesture_voter.vote(ml_gesture)
 
         # 指尖跟踪 (control_point, 默认 4 = 大拇指指尖)
         fingertip = lms[self._cp]
@@ -746,7 +757,7 @@ class GestureMapper:
         if flags["fist"]:                     active_gestures.append("握拳(双击)")
         if not active_gestures:               active_gestures.append("跟踪中")
 
-        out.gesture_label = "+".join(active_gestures)
+        out.gesture_label = f"[{stable_gesture or ml_gesture}] " + "+".join(active_gestures)
 
         tracking_point_name = (f"大拇指指尖 (KP{self._cp})"
                                if self._control_is_thumb
@@ -765,6 +776,8 @@ class GestureMapper:
         out.feedback = {
             "state": self._state,
             "gesture": out.gesture_label,
+            "ml_raw": ml_gesture,
+            "ml_stable": stable_gesture,
             "cursor": (round(cursor[0]), round(cursor[1])) if cursor else None,
             # 调试: 映射前的归一化坐标 (0~1) + 屏幕尺寸, 便于查缩放/偏移问题
             "raw_norm_point": (round(nx, 4), round(ny, 4)),

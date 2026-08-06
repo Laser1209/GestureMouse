@@ -1,0 +1,1312 @@
+{
+  "best_params": {
+    "FINGER_EXTENDED_ANGLE": 120,
+    "THUMB_EXTENDED_ANGLE": 150,
+    "THUMB_EXTENDED_DIST": 0.5,
+    "PINCH_DIST_THRESHOLD": 0.08
+  },
+  "best_accuracy": 23.809523809523807,
+  "top_results": [
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.08
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.1
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.12
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.14
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.16
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.18
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.2
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.5,
+        "PINCH_DIST_THRESHOLD": 0.25
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.08
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.1
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.12
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.14
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.16
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.18
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.2
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 150,
+        "THUMB_EXTENDED_DIST": 0.6,
+        "PINCH_DIST_THRESHOLD": 0.25
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 160,
+        "THUMB_EXTENDED_DIST": 0.2,
+        "PINCH_DIST_THRESHOLD": 0.08
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 160,
+        "THUMB_EXTENDED_DIST": 0.2,
+        "PINCH_DIST_THRESHOLD": 0.1
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 160,
+        "THUMB_EXTENDED_DIST": 0.2,
+        "PINCH_DIST_THRESHOLD": 0.12
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    },
+    {
+      "thresholds": {
+        "FINGER_EXTENDED_ANGLE": 120,
+        "THUMB_EXTENDED_ANGLE": 160,
+        "THUMB_EXTENDED_DIST": 0.2,
+        "PINCH_DIST_THRESHOLD": 0.14
+      },
+      "accuracy": 23.81,
+      "correct": 5,
+      "total": 21,
+      "per_class": {
+        "Pinch_Thumb_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Middle_Only": {
+          "correct": 1,
+          "total": 1
+        },
+        "Open_Palm": {
+          "correct": 1,
+          "total": 1
+        },
+        "Thumb_Up": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Down": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Right": {
+          "correct": 0,
+          "total": 1
+        },
+        "Thumb_Left": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Pinky": {
+          "correct": 0,
+          "total": 2
+        },
+        "Victory": {
+          "correct": 1,
+          "total": 1
+        },
+        "Pinch_Index_Middle": {
+          "correct": 0,
+          "total": 1
+        },
+        "Pinch_Thumb_Index": {
+          "correct": 0,
+          "total": 5
+        },
+        "Pinch_Index_Ring": {
+          "correct": 0,
+          "total": 1
+        },
+        "Index_Only": {
+          "correct": 2,
+          "total": 4
+        }
+      }
+    }
+  ],
+  "total_combinations": 2688
+}

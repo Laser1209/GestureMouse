@@ -15,17 +15,18 @@ object GestureClassifier {
 
     private const val TAG = "GestureClassifier"
 
-    // 手指伸出角度阈值 (度) - 降低阈值以适应 MediaPipe 关键点波动
-    private const val FINGER_EXTENDED_ANGLE = 135.0 // 大于此角度视为伸直 (原150°太严格)
-    private const val THUMB_EXTENDED_ANGLE = 130.0 // 拇指伸直阈值
+    // 手指伸出角度阈值 (度) - v5 优化: 降低四指阈值/提高拇指阈值
+    private const val FINGER_EXTENDED_ANGLE = 125.0 // 大于此角度视为伸直 (原135°)
+    private const val THUMB_EXTENDED_ANGLE = 155.0 // 拇指伸直阈值 (原130°, 提高以减少假阳性)
 
     // 拇指指尖到食指根部的归一化距离阈值
     private const val THUMB_EXTENDED_DIST = 0.35
 
-    // 捏合检测阈值
-    private const val PINCH_DIST_THRESHOLD = 0.12
-    private const val PINCH_MIN_ANGLE = 90.0    // 捏合候选最小角度 (降低，与新阈值兼容)
-    private const val PINCH_MAX_ANGLE = 130.0   // 捏合候选最大角度 (低于伸直阈值)
+    // 捏合检测阈值 (v5 优化)
+    private const val PINCH_DIST_THRESHOLD = 0.40  // 拇指捏合距离阈值
+    private const val FINGER_PINCH_DIST_THRESHOLD = 0.15  // 非拇指捏合距离阈值(更严格)
+    private const val PINCH_MIN_ANGLE = 70.0    // 捏合候选最小角度
+    private const val PINCH_MAX_ANGLE = 150.0   // 捏合候选最大角度
 
     // 手指枚举
     enum class FingerType { THUMB, INDEX, MIDDLE, RING, PINKY }
@@ -99,8 +100,8 @@ object GestureClassifier {
     }
 
     /**
-     * 检测拇指与其他手指的捏合
-     * 前提：拇指未独立伸出，目标手指处于半弯曲状态
+     * 检测拇指与其他手指的捏合 (v5: 不再要求拇指未伸出)
+     * 始终基于距离判定, 拇指"伸出"不代表未捏合
      */
     private fun detectThumbPinch(
         keypoints: List<Triple<Float, Float, Float>>,
@@ -110,9 +111,7 @@ object GestureClassifier {
     ): PinchInfo? {
         if (palmWidth < 1e-6f) return null
 
-        // 关键改进：拇指必须"未独立伸出"才能检测捏合
-        if (isThumbExtended) return null
-
+        // v5: 移除 isThumbExtended 守卫 — 捏合时拇指可能仍被识别为"伸出"
         val thumbTip = keypoints[4]
         val pinchTargets = listOf(
             Triple(8, FingerType.INDEX, fingerAngles[FingerType.INDEX] ?: 0f),
@@ -146,8 +145,8 @@ object GestureClassifier {
     }
 
     /**
-     * 检测非拇指指尖之间的成对捏合
-     * 例如: 食指-中指捏合, 中指-无名指捏合
+     * 检测非拇指指尖之间的成对捏合 (v5: 新增角度守卫 + 使用更严格阈值)
+     * 要求至少一根手指不是完全卷曲 (角度 > 80°) 以防止握拳假阳性
      */
     private fun detectFingerPairPinch(
         keypoints: List<Triple<Float, Float, Float>>,
@@ -181,15 +180,16 @@ object GestureClassifier {
             val (idx1, ang1) = fingertips[f1]!!
             val (idx2, ang2) = fingertips[f2]!!
 
-            // 两个手指都必须是半弯曲状态
-            if (!isPinchCandidate(ang1) || !isPinchCandidate(ang2)) return@forEach
+            // v5: 至少一根手指角度 > 80° (不是完全卷曲在拳中)
+            if (ang1 < 80f && ang2 < 80f) return@forEach
 
             val tip1 = keypoints[idx1]
             val tip2 = keypoints[idx2]
             val d3D = dist3D(tip1, tip2)
             val normDist = d3D / palmWidth
 
-            if (normDist < PINCH_DIST_THRESHOLD && normDist < minDist) {
+            // v5: 使用更严格的 FINGER_PINCH_DIST_THRESHOLD
+            if (normDist < FINGER_PINCH_DIST_THRESHOLD && normDist < minDist) {
                 minDist = normDist
                 bestPinch = PinchInfo(f1, f2, normDist)
             }

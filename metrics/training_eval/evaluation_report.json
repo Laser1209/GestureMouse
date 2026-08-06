@@ -1,0 +1,277 @@
+{
+  "summary": {
+    "total_images": 21,
+    "hands_detected": 21,
+    "hands_missed": 0,
+    "overall_accuracy": 47.62,
+    "correct": 10,
+    "total_valid": 21
+  },
+  "per_class": {
+    "Call_Me": {
+      "total": 2,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "Index_Only": {
+      "total": 4,
+      "correct": 2,
+      "accuracy": 50.0
+    },
+    "Middle_Only": {
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "Open_Palm": {
+      "total": 1,
+      "correct": 1,
+      "accuracy": 100.0
+    },
+    "Pinch_Index_Middle": {
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "Pinch_Index_Ring": {
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "Pinch_Thumb_Index": {
+      "total": 5,
+      "correct": 3,
+      "accuracy": 60.0
+    },
+    "Pinch_Thumb_Middle": {
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "Thumb_Down": {
+      "total": 1,
+      "correct": 1,
+      "accuracy": 100.0
+    },
+    "Thumb_Left": {
+      "total": 1,
+      "correct": 1,
+      "accuracy": 100.0
+    },
+    "Thumb_Right": {
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "Thumb_Up": {
+      "total": 1,
+      "correct": 1,
+      "accuracy": 100.0
+    },
+    "Victory": {
+      "total": 1,
+      "correct": 1,
+      "accuracy": 100.0
+    }
+  },
+  "confusion_matrix": {
+    "Pinch_Thumb_Middle": {
+      "Pinch_Thumb_Index": 1
+    },
+    "Middle_Only": {
+      "Pinch_Thumb_Index": 1
+    },
+    "Open_Palm": {
+      "Open_Palm": 1
+    },
+    "Thumb_Up": {
+      "Thumb_Up": 1
+    },
+    "Thumb_Down": {
+      "Thumb_Down": 1
+    },
+    "Thumb_Right": {
+      "No_Index": 1
+    },
+    "Thumb_Left": {
+      "Thumb_Left": 1
+    },
+    "Call_Me": {
+      "Pinch_Thumb_Pinky": 1,
+      "No_Pinky": 1
+    },
+    "Victory": {
+      "Victory": 1
+    },
+    "Pinch_Index_Middle": {
+      "Pinch_Thumb_Middle": 1
+    },
+    "Pinch_Thumb_Index": {
+      "Thumb_Up": 1,
+      "Pinch_Thumb_Index": 3,
+      "Pinch_Thumb_Ring": 1
+    },
+    "Pinch_Index_Ring": {
+      "No_Ring": 1
+    },
+    "Index_Only": {
+      "Pinch_Thumb_Middle": 1,
+      "Index_Only": 2,
+      "Thumb_Middle": 1
+    }
+  },
+  "problem_gestures": [
+    {
+      "gesture": "Call_Me",
+      "cn_name": "打电话(拇小伸出)",
+      "total": 2,
+      "correct": 0,
+      "accuracy": 0.0,
+      "failed_samples": [
+        {
+          "file": "大拇指和小拇指捏合 正面.jpg",
+          "predicted": "Pinch_Thumb_Pinky",
+          "match": false
+        },
+        {
+          "file": "大拇指和小拇指捏合.jpg",
+          "predicted": "No_Pinky",
+          "match": false
+        }
+      ]
+    },
+    {
+      "gesture": "Index_Only",
+      "cn_name": "食指",
+      "total": 4,
+      "correct": 2,
+      "accuracy": 50.0,
+      "failed_samples": [
+        {
+          "file": "食指单根伸出前倾.jpg",
+          "predicted": "Pinch_Thumb_Middle",
+          "match": false
+        },
+        {
+          "file": "食指单根伸出垂直于地面.jpg",
+          "predicted": "Thumb_Middle",
+          "match": false
+        }
+      ]
+    },
+    {
+      "gesture": "Middle_Only",
+      "cn_name": "中指",
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0,
+      "failed_samples": [
+        {
+          "file": "中指单根伸出手背展示.jpg",
+          "predicted": "Pinch_Thumb_Index",
+          "match": false
+        }
+      ]
+    },
+    {
+      "gesture": "Pinch_Index_Middle",
+      "cn_name": "捏合(食-中)",
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0,
+      "failed_samples": [
+        {
+          "file": "食指与中指捏合手心展示.jpg",
+          "predicted": "Pinch_Thumb_Middle",
+          "match": false
+        }
+      ]
+    },
+    {
+      "gesture": "Pinch_Index_Ring",
+      "cn_name": "捏合(食-无名)",
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0,
+      "failed_samples": [
+        {
+          "file": "食指与无名指捏合手心展示.jpg",
+          "predicted": "No_Ring",
+          "match": false
+        }
+      ]
+    },
+    {
+      "gesture": "Pinch_Thumb_Index",
+      "cn_name": "捏合(拇-食)",
+      "total": 5,
+      "correct": 3,
+      "accuracy": 60.0,
+      "failed_samples": [
+        {
+          "file": "食指与大拇指捏合.jpg",
+          "predicted": "Thumb_Up",
+          "match": false
+        },
+        {
+          "file": "食指与拇指捏合，手心正面展示.jpg",
+          "predicted": "Pinch_Thumb_Ring",
+          "match": false
+        }
+      ]
+    },
+    {
+      "gesture": "Pinch_Thumb_Middle",
+      "cn_name": "捏合(拇-中)",
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0,
+      "failed_samples": [
+        {
+          "file": "中指与大拇指捏合.jpg",
+          "predicted": "Pinch_Thumb_Index",
+          "match": false
+        }
+      ]
+    },
+    {
+      "gesture": "Thumb_Right",
+      "cn_name": "拇指向右",
+      "total": 1,
+      "correct": 0,
+      "accuracy": 0.0,
+      "failed_samples": [
+        {
+          "file": "大拇指向右.jpg",
+          "predicted": "No_Index",
+          "match": false
+        }
+      ]
+    }
+  ],
+  "mp_gesture_distribution": {
+    "None": 15,
+    "Open_Palm": 1,
+    "Thumb_Up": 1,
+    "Thumb_Down": 1,
+    "Victory": 1,
+    "Pointing_Up": 2
+  },
+  "custom_gesture_distribution": {
+    "Pinch_Thumb_Index": 5,
+    "Open_Palm": 1,
+    "Thumb_Up": 2,
+    "Thumb_Down": 1,
+    "No_Index": 1,
+    "Thumb_Left": 1,
+    "Pinch_Thumb_Pinky": 1,
+    "No_Pinky": 1,
+    "Victory": 1,
+    "Pinch_Thumb_Middle": 2,
+    "Pinch_Thumb_Ring": 1,
+    "No_Ring": 1,
+    "Index_Only": 2,
+    "Thumb_Middle": 1
+  },
+  "errors": []
+}

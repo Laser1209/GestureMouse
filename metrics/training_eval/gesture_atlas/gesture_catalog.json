@@ -1,0 +1,311 @@
+[
+  {
+    "id": "Open_Palm",
+    "cn_name": "手掌(五指张开)",
+    "en_name": "Open Palm",
+    "category": "基础手势",
+    "description": "所有五根手指全部伸直张开。掌心通常朝向摄像头。",
+    "trigger_action": "忽略/释放所有按键",
+    "detection_criteria": "五指角度均 > 125° (FINGER_EXTENDED_ANGLE)",
+    "mp_gesture": "Open_Palm",
+    "training_samples": [
+      "五根手指.jpg"
+    ],
+    "image_paths": [
+      "images/五根手指.jpg"
+    ]
+  },
+  {
+    "id": "Fist",
+    "cn_name": "握拳",
+    "en_name": "Fist / Closed Fist",
+    "category": "基础手势",
+    "description": "四指（食指/中指/无名指/小指）全部卷曲握紧。拇指可能卷曲或伸出。",
+    "trigger_action": "双击",
+    "detection_criteria": "四指角度均 <= 125°",
+    "mp_gesture": "Closed_Fist",
+    "training_samples": [],
+    "image_paths": []
+  },
+  {
+    "id": "Victory",
+    "cn_name": "V手势(剪刀手)",
+    "en_name": "Victory / Peace Sign",
+    "category": "基础手势",
+    "description": "食指和中指同时伸直分开，其余手指卷曲。",
+    "trigger_action": "右键点击",
+    "detection_criteria": "食指和中指角度 > 125°，其他三指 <= 125°",
+    "mp_gesture": "Victory",
+    "training_samples": [
+      "食指与中指伸出剪刀手.jpg"
+    ],
+    "image_paths": [
+      "images/食指与中指伸出剪刀手.jpg"
+    ]
+  },
+  {
+    "id": "Index_Only",
+    "cn_name": "食指",
+    "en_name": "Index Finger Only",
+    "category": "单指手势",
+    "description": "仅伸出食指指向目标，其余手指卷曲。拇指可能自然伸展。",
+    "trigger_action": "光标移动",
+    "detection_criteria": "食指角度 > 125°，中/无名/小指 <= 125°，拇指需通过方向区分",
+    "mp_gesture": "Pointing_Up",
+    "training_samples": [
+      "食指单根伸出前倾.jpg",
+      "食指单根伸出后倾.jpg",
+      "食指单根伸出向上.jpg",
+      "食指单根伸出垂直于地面.jpg"
+    ],
+    "image_paths": [
+      "images/食指单根伸出前倾.jpg",
+      "images/食指单根伸出后倾.jpg",
+      "images/食指单根伸出向上.jpg",
+      "images/食指单根伸出垂直于地面.jpg"
+    ]
+  },
+  {
+    "id": "Middle_Only",
+    "cn_name": "中指",
+    "en_name": "Middle Finger Only",
+    "category": "单指手势",
+    "description": "仅伸出中指，其余手指卷曲。常见于手背展示。",
+    "trigger_action": "自定义",
+    "detection_criteria": "中指角度 > 125°，其他四指 <= 125°",
+    "mp_gesture": "Closed_Fist",
+    "training_samples": [
+      "中指单根伸出手背展示.jpg"
+    ],
+    "image_paths": [
+      "images/中指单根伸出手背展示.jpg"
+    ]
+  },
+  {
+    "id": "Ring_Only",
+    "cn_name": "无名指",
+    "en_name": "Ring Finger Only",
+    "category": "单指手势",
+    "description": "仅伸出无名指，其余手指卷曲。较难独立做出。",
+    "trigger_action": "自定义",
+    "detection_criteria": "无名指角度 > 125°，其他四指 <= 125°",
+    "training_samples": [],
+    "image_paths": []
+  },
+  {
+    "id": "Pinky_Only",
+    "cn_name": "小指",
+    "en_name": "Pinky Finger Only",
+    "category": "单指手势",
+    "description": "仅伸出小指，其余手指卷曲。",
+    "trigger_action": "自定义",
+    "detection_criteria": "小指角度 > 125°，其他四指 <= 125°",
+    "training_samples": [],
+    "image_paths": []
+  },
+  {
+    "id": "Thumb_Only",
+    "cn_name": "拇指",
+    "en_name": "Thumb Only",
+    "category": "单指手势",
+    "description": "仅拇指独立伸出，四指卷曲。可通过方向检测区分上/下/左/右。",
+    "trigger_action": "自定义",
+    "detection_criteria": "拇指角度 > 155° 且远离食指根 (>0.35)，四指角度 <= 125°",
+    "training_samples": [],
+    "image_paths": []
+  },
+  {
+    "id": "Thumb_Up",
+    "cn_name": "拇指向上(赞)",
+    "en_name": "Thumbs Up",
+    "category": "拇指方向",
+    "description": "拇指向上伸出，其余四指握拳。拇指尖位于手腕上方。",
+    "trigger_action": "向上滚动",
+    "detection_criteria": "拇指角度 > 155°，拇指尖 y < 手腕 y - 0.03",
+    "mp_gesture": "Thumb_Up",
+    "training_samples": [
+      "大拇指向上单个伸出.jpg"
+    ],
+    "image_paths": [
+      "images/大拇指向上单个伸出.jpg"
+    ]
+  },
+  {
+    "id": "Thumb_Down",
+    "cn_name": "拇指向下(踩)",
+    "en_name": "Thumbs Down",
+    "category": "拇指方向",
+    "description": "拇指向下伸出，其余四指握拳。拇指尖位于手腕下方。",
+    "trigger_action": "向下滚动",
+    "detection_criteria": "拇指角度 > 155°，拇指尖 y > 手腕 y + 0.02",
+    "mp_gesture": "Thumb_Down",
+    "training_samples": [
+      "大拇指向下.jpg"
+    ],
+    "image_paths": [
+      "images/大拇指向下.jpg"
+    ]
+  },
+  {
+    "id": "Thumb_Right",
+    "cn_name": "拇指向右",
+    "en_name": "Thumb Right",
+    "category": "拇指方向",
+    "description": "拇指向右水平伸出，其余四指握拳。",
+    "trigger_action": "向右滚动",
+    "detection_criteria": "拇指角度 > 155°，|dx| > |dy| 且 dx > 0",
+    "training_samples": [
+      "大拇指向右.jpg"
+    ],
+    "image_paths": [
+      "images/大拇指向右.jpg"
+    ]
+  },
+  {
+    "id": "Thumb_Left",
+    "cn_name": "拇指向左",
+    "en_name": "Thumb Left",
+    "category": "拇指方向",
+    "description": "拇指向左水平伸出，其余四指握拳。",
+    "trigger_action": "向左滚动",
+    "detection_criteria": "拇指角度 > 155°，|dx| > |dy| 且 dx < 0",
+    "training_samples": [
+      "大拇指向左.jpg"
+    ],
+    "image_paths": [
+      "images/大拇指向左.jpg"
+    ]
+  },
+  {
+    "id": "Pinch_Thumb_Index",
+    "cn_name": "捏合(拇-食)",
+    "en_name": "Thumb-Index Pinch",
+    "category": "捏合手势",
+    "description": "拇指与食指指尖捏合在一起，形成环状。其余三指可伸开或卷曲。OK 手势的变体。",
+    "trigger_action": "左键点击/拖拽",
+    "detection_criteria": "拇指-食指 3D 归一化距离 < 0.40",
+    "mp_gesture": "Closed_Fist",
+    "training_samples": [
+      "食指与大拇指捏合.jpg",
+      "食指与拇指捏合 手背展示.jpg",
+      "食指与拇指捏合，其余手指伸开，OK手势手心展示.jpg",
+      "食指与拇指捏合，手心展示.jpg",
+      "食指与拇指捏合，手心正面展示.jpg"
+    ],
+    "image_paths": [
+      "images/食指与大拇指捏合.jpg",
+      "images/食指与拇指捏合 手背展示.jpg",
+      "images/食指与拇指捏合，其余手指伸开，OK手势手心展示.jpg",
+      "images/食指与拇指捏合，手心展示.jpg",
+      "images/食指与拇指捏合，手心正面展示.jpg"
+    ]
+  },
+  {
+    "id": "Pinch_Thumb_Middle",
+    "cn_name": "捏合(拇-中)",
+    "en_name": "Thumb-Middle Pinch",
+    "category": "捏合手势",
+    "description": "拇指与中指指尖捏合。",
+    "trigger_action": "自定义",
+    "detection_criteria": "拇指-中指 3D 归一化距离 < 0.40",
+    "training_samples": [
+      "中指与大拇指捏合.jpg"
+    ],
+    "image_paths": [
+      "images/中指与大拇指捏合.jpg"
+    ]
+  },
+  {
+    "id": "Pinch_Thumb_Ring",
+    "cn_name": "捏合(拇-无名)",
+    "en_name": "Thumb-Ring Pinch",
+    "category": "捏合手势",
+    "description": "拇指与无名指指尖捏合。",
+    "trigger_action": "自定义",
+    "detection_criteria": "拇指-无名指 3D 归一化距离 < 0.40",
+    "training_samples": [],
+    "image_paths": []
+  },
+  {
+    "id": "Pinch_Thumb_Pinky",
+    "cn_name": "捏合(拇-小)",
+    "en_name": "Thumb-Pinky Pinch",
+    "category": "捏合手势",
+    "description": "拇指与小指指尖真正捏合在一起（指尖相触）。注意：这与'打电话'手势不同——打电话是拇指和小指张开伸出。",
+    "trigger_action": "自定义",
+    "detection_criteria": "拇指-小指 3D 归一化距离 < 0.40",
+    "mp_gesture": "Closed_Fist",
+    "training_samples": [],
+    "image_paths": []
+  },
+  {
+    "id": "Pinch_Index_Middle",
+    "cn_name": "捏合(食-中)",
+    "en_name": "Index-Middle Pinch",
+    "category": "捏合手势",
+    "description": "食指与中指指尖捏合。",
+    "trigger_action": "右键点击",
+    "detection_criteria": "食指-中指 3D 归一化距离 < 0.15, 至少一根手指角度 > 80°",
+    "training_samples": [
+      "食指与中指捏合手心展示.jpg"
+    ],
+    "image_paths": [
+      "images/食指与中指捏合手心展示.jpg"
+    ]
+  },
+  {
+    "id": "Pinch_Index_Ring",
+    "cn_name": "捏合(食-无名)",
+    "en_name": "Index-Ring Pinch",
+    "category": "捏合手势",
+    "description": "食指与无名指指尖捏合。",
+    "trigger_action": "自定义",
+    "detection_criteria": "食指-无名指 3D 归一化距离 < 0.15, 至少一根手指角度 > 80°",
+    "training_samples": [
+      "食指与无名指捏合手心展示.jpg"
+    ],
+    "image_paths": [
+      "images/食指与无名指捏合手心展示.jpg"
+    ]
+  },
+  {
+    "id": "Pinch_Open",
+    "cn_name": "拇食指(双伸)",
+    "en_name": "Thumb + Index Extended",
+    "category": "双指组合",
+    "description": "拇指和食指同时伸出但未捏合，其余手指卷曲。",
+    "trigger_action": "自定义",
+    "detection_criteria": "拇指和食指角度均 > 阈值，两者不靠近(>0.40)",
+    "training_samples": [],
+    "image_paths": []
+  },
+  {
+    "id": "Call_Me",
+    "cn_name": "打电话(拇小伸出)",
+    "en_name": "Call Me (Thumb + Pinky)",
+    "category": "双指组合",
+    "description": "拇指和小指张开伸出，中间三指弯下——像打电话的手势。注意：不是捏合，是伸出。",
+    "trigger_action": "自定义",
+    "detection_criteria": "拇指和小指角度 > 阈值，食/中/无名 <= 阈值",
+    "training_samples": [
+      "大拇指和小拇指捏合.jpg",
+      "大拇指和小拇指捏合 正面.jpg"
+    ],
+    "image_paths": [
+      "images/大拇指和小拇指捏合.jpg",
+      "images/大拇指和小拇指捏合 正面.jpg"
+    ]
+  },
+  {
+    "id": "Rock",
+    "cn_name": "摇滚(食小伸)",
+    "en_name": "Rock On (Index + Pinky)",
+    "category": "双指组合",
+    "description": "食指和小指伸出，中/无名指卷曲被拇指按住。",
+    "trigger_action": "自定义",
+    "detection_criteria": "食指和小指角度 > 阈值，中/无名 <= 阈值",
+    "mp_gesture": "ILoveYou",
+    "training_samples": [],
+    "image_paths": []
+  }
+]
