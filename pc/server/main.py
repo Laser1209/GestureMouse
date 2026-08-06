@@ -206,6 +206,25 @@ def main():
               file=sys.stderr)
         sys.exit(2)
 
+    # ====== 全局异常钩子: 捕获任何线程(含 GUI 主线程)的未捕获异常 ======
+    # 崩溃前"鼠标卡卡/转圈"通常是 GUI 线程抛未捕获异常导致 Qt 崩溃。
+    # 这里把 traceback 打到终端 + 写入 <root>/crash_traceback.log, 便于定位。
+    _crash_log_path = os.path.join(ROOT, "crash_traceback.log")
+
+    def _excepthook(et, ev, tb):
+        import traceback as _tb
+        lines = ["".join(_tb.format_exception(et, ev, tb))]
+        text = "".join(lines)
+        try:
+            print(f"[CRASH] {et.__name__}: {ev!r}", file=sys.stderr)
+            print(text, file=sys.stderr)
+            with open(_crash_log_path, "a", encoding="utf-8") as f:
+                f.write(text + "\n")
+        except Exception:  # noqa: BLE001
+            pass
+
+    sys.excepthook = _excepthook
+
     # ====== 最关键: 任何 GUI / 坐标 / 鼠标操作之前, 先启用 DPI 感知.
     # 如果不启用, 当用户显示器不是 100% 缩放时, 会出现 "光标和光圈距离固定但位置差一点" 的现象:
     #   光圈 (Qt overlay): 使用真实物理像素坐标画
@@ -436,7 +455,8 @@ def main():
 
     def refresh_mapper():
         nonlocal mapper
-        mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
+        with mapper_lock:
+            mapper = GestureMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
         print("[CALIB] mapper refreshed with new config")
 
     ks.set_command_handler(on_command)
@@ -460,6 +480,8 @@ def main():
         from collections import deque
         vw_queue_drop_old = deque(maxlen=1)  # deque(maxlen=1): append 时自动丢旧的, 永远只有最新一帧
     stop = threading.Event()
+    # 保护 mapper 跨线程访问: GUI 线程(校准重载)与 worker 线程(每帧 process)并发读写
+    mapper_lock = threading.Lock()
 
     def worker():
         nonlocal video_window
@@ -502,13 +524,15 @@ def main():
                     hand_present = len(hand_list) > 0
                     if hand_present:
                         hands += 1
-                    out = mapper.process(hand_list)
+                    with mapper_lock:
+                        out = mapper.process(hand_list)
                 else:
                     hr = tracker.process(frame, ts)
                     hand_present = hr.present
                     if hand_present:
                         hands += 1
-                    out = mapper.process(hr)
+                    with mapper_lock:
+                        out = mapper.process(hr)
                 proc_ms = (time.perf_counter() - frame_t0) * 1000.0
                 # 应用方向翻转: 反向时 x 坐标关于屏幕中心翻转
                 if out.cursor is not None:
@@ -640,9 +664,11 @@ def main():
                 if metrics is not None:
                     cx, cy = out.cursor if out.cursor is not None else ("", "")
                     acts = ";".join(a[0] for a in out.actions)
+                    with mapper_lock:
+                        _mstate = mapper.state
                     metrics.write(
                         f"{time.time() * 1000:.0f},{ts:.0f},{proc_ms:.2f},{int(hand_present)},"
-                        f"{out.gesture_label},{mapper.state},{cx},{cy},{acts}\n"
+                        f"{out.gesture_label},{_mstate},{cx},{cy},{acts}\n"
                     )
                 frames += 1
                 total_frames += 1
@@ -654,7 +680,9 @@ def main():
                     # 注意: gesture_label / mapper.state 是中文枚举
                     # 为避免 GBK CMD 打印乱码, 对可能含非 ASCII 的字段先用 repr/replace 包一层.
                     gsafe = ascii(out.gesture_label)
-                    ssafe = ascii(mapper.state)
+                    with mapper_lock:
+                        _mstate = mapper.state
+                    ssafe = ascii(_mstate)
                     print(
                         f"FPS={rate:.1f} gesture={gsafe} "
                         f"state={ssafe} det_rate={det:.0f}%"
@@ -677,16 +705,9 @@ def main():
                     )
                 sleep_s = 0.02 + min(0.5, 0.01 * error_streak)
                 time.sleep(sleep_s)
-                # 严重连续错误时, 重置 tracker/mapper 之外的状态 (避免一帧崩后后续每帧都崩)
-                if error_streak >= 20:
-                    try:
-                        tracker = HandTracker(
-                            safe_model_path(args.model), num_hands=num_hands,
-                            frame_enhance_cfg=enhance_cfg,
-                        )
-                    except Exception:  # noqa: BLE001
-                        pass
-                    error_streak = 0
+                # 注: 连续错误时不再在 worker 内重建 tracker (原逻辑因缺 nonlocal 声明
+                # 会创建局部变量遮蔽闭包 tracker, 反致 UnboundLocalError)。tracker 由
+                # main() 创建, worker 只读共享; 若需重置需在 main 层用 nonlocal 处理。
         # 线程正常退出时把 stop 也设一下 (给其他监控线程统一的退出信号)
         stop.set()
 
@@ -755,9 +776,14 @@ def main():
             video_window.set_control_point(gmap_cfg.get("control_point", 4))
             video_window.set_calibration_callbacks(
                 on_save=lambda anchors: (save_calibration(anchors),
-                                         refresh_mapper()),
+                                         refresh_mapper(),
+                                         mapper.set_suppress_actions(
+                                             video_window._calib_mode)),
                 on_control_point=lambda kp: (save_control_point(kp),
-                                             refresh_mapper()))
+                                             refresh_mapper(),
+                                             mapper.set_suppress_actions(
+                                                 video_window._calib_mode)),
+                on_calib_toggle=lambda on: mapper.set_suppress_actions(on))
             video_window.show()
         threading.Thread(target=worker, daemon=True).start()
         threading.Thread(target=heartbeat, daemon=True).start()

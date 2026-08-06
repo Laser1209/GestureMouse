@@ -103,6 +103,11 @@ def feed(mapper, lms, ts, gesture=""):
 def test_palm_continuity():
     print("[测试] 掌心整体位置 -> 光标连续性")
     cfg = json.load(open(CONFIG, encoding="utf-8"))
+    # 线性映射测试: 禁用四边形/死区, 只验证掌心移动的连续性
+    cfg = dict(cfg,
+               snap_targeting=dict(cfg.get("snap_targeting", {}),
+                                   enabled=False, quad_enabled=False,
+                                   dead_zone=0.0))
     m = GestureMapper(cfg, (1707, 960), (1280, 720))
     mirror = cfg.get("mirror_x", False)
     xs = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
@@ -245,6 +250,11 @@ def test_model_gesture_fallback():
 def test_abs_gain_amplification():
     print("[测试] abs_gain 灵敏度放大")
     cfg = json.load(open(CONFIG, encoding="utf-8"))
+    # 线性放大测试: 禁用四边形/死区, 否则四边形映射会归一化掉 gain 差异
+    cfg = dict(cfg,
+               snap_targeting=dict(cfg.get("snap_targeting", {}),
+                                   enabled=False, quad_enabled=False,
+                                   dead_zone=0.0))
     m = GestureMapper(cfg, (1707, 960), (1280, 720))
     m2 = GestureMapper(dict(cfg, abs_gain=1.0), (1707, 960), (1280, 720))
     out = feed(m, make_hand((), base_x=0.2, base_y=0.5), 0)
@@ -291,6 +301,34 @@ def test_quad_area_mapping():
           f"cursor={o.cursor}")
 
 
+def test_suppress_actions_during_calib():
+    print("[测试] 校准模式抑制鼠标动作")
+    cfg = json.load(open(CONFIG, encoding="utf-8"))
+    m = GestureMapper(cfg, (1707, 960), (1280, 720))
+    # 正常模式: 中指弯曲应产生右键点击
+    out = None
+    for i in range(cfg.get("finger_confirm_frames", 3)):
+        out = feed(m, make_hand(("index", "ring", "pinky"), thumb="up"), i * 16)
+    check("正常模式中指弯 -> click right", ("click", "right") in out.actions,
+          f"actions={out.actions}")
+    # 进入校准(抑制)模式后: 同样手势不应产生任何动作
+    m.set_suppress_actions(True)
+    out2 = None
+    for i in range(cfg.get("finger_confirm_frames", 3)):
+        out2 = feed(m, make_hand(("index", "ring", "pinky"), thumb="up"), 100 + i * 16)
+    check("校准模式抑制 -> 无任何动作", len(out2.actions) == 0,
+          f"actions={out2.actions}")
+    # 退出抑制后: 先张开手掌复位状态, 再重新弯曲中指应恢复右键点击
+    m.set_suppress_actions(False)
+    for i in range(cfg.get("finger_confirm_frames", 3)):
+        feed(m, make_hand(("index", "middle", "ring", "pinky"), thumb="up"), 200 + i * 16)
+    out3 = None
+    for i in range(cfg.get("finger_confirm_frames", 3)):
+        out3 = feed(m, make_hand(("index", "ring", "pinky"), thumb="up"), 300 + i * 16)
+    check("退出校准恢复 -> 又有右键点击", ("click", "right") in out3.actions,
+          f"actions={out3.actions}")
+
+
 def main():
     print(f"配置: {CONFIG}\n")
     test_palm_continuity()
@@ -303,6 +341,7 @@ def main():
     test_abs_gain_amplification()
     test_dead_zone_absolute()
     test_quad_area_mapping()
+    test_suppress_actions_during_calib()
     print(f"\n结果: PASS={PASS} FAIL={FAIL}")
     sys.exit(1 if FAIL else 0)
 

@@ -33,14 +33,14 @@
       "finger_pair": "thumb_index",
       "enter_threshold": 0.08,
       "exit_threshold": 0.14,
-      "contact_area_min": 0.30,
+      "contact_area_min": 0.3,
       "enabled": true
     },
     "right_click": {
       "finger_pair": "index_middle",
       "enter_threshold": 0.07,
       "exit_threshold": 0.12,
-      "contact_area_min": 0.30,
+      "contact_area_min": 0.3,
       "enabled": true
     },
     "debounce_ms": 200,
@@ -48,19 +48,47 @@
   },
   "scroll_control": {
     "enabled": true,
-    "directions": ["up", "down", "left", "right"],
+    "directions": [
+      "up",
+      "down",
+      "left",
+      "right"
+    ],
     "angle_range_deg": 60,
     "speed_min": 1,
     "speed_max": 10,
     "acceleration_ramp_ms": 300,
     "interval_ms": 50,
-    "up": { "action": "scroll", "dx": 0, "dy": -1, "enabled": true },
-    "down": { "action": "scroll", "dx": 0, "dy": 1, "enabled": true },
-    "left": { "action": "scroll", "dx": -1, "dy": 0, "enabled": true },
-    "right": { "action": "scroll", "dx": 1, "dy": 0, "enabled": true }
+    "up": {
+      "action": "scroll",
+      "dx": 0,
+      "dy": -1,
+      "enabled": true
+    },
+    "down": {
+      "action": "scroll",
+      "dx": 0,
+      "dy": 1,
+      "enabled": true
+    },
+    "left": {
+      "action": "scroll",
+      "dx": -1,
+      "dy": 0,
+      "enabled": true
+    },
+    "right": {
+      "action": "scroll",
+      "dx": 1,
+      "dy": 0,
+      "enabled": true
+    }
   },
   "gesture_map": {
-    "Pointing_Up": { "action": "move", "enabled": true },
+    "Pointing_Up": {
+      "action": "move",
+      "enabled": true
+    },
     "pinch": {
       "action": "click",
       "button": "left",
@@ -69,11 +97,32 @@
       "drag_hold_ms": 300,
       "enabled": true
     },
-    "Victory": { "action": "right_click", "confirm_frames": 3, "enabled": true },
-    "Closed_Fist": { "action": "double_click", "confirm_frames": 3, "enabled": true },
-    "Open_Palm": { "action": "ignore", "enabled": true },
-    "Thumb_Up": { "action": "scroll", "dy": -3, "interval_ms": 60, "enabled": true },
-    "Thumb_Down": { "action": "scroll", "dy": 3, "interval_ms": 60, "enabled": true }
+    "Victory": {
+      "action": "right_click",
+      "confirm_frames": 3,
+      "enabled": true
+    },
+    "Closed_Fist": {
+      "action": "double_click",
+      "confirm_frames": 3,
+      "enabled": true
+    },
+    "Open_Palm": {
+      "action": "ignore",
+      "enabled": true
+    },
+    "Thumb_Up": {
+      "action": "scroll",
+      "dy": -3,
+      "interval_ms": 60,
+      "enabled": true
+    },
+    "Thumb_Down": {
+      "action": "scroll",
+      "dy": 3,
+      "interval_ms": 60,
+      "enabled": true
+    }
   },
   "dual_hand": {
     "enabled": false,
@@ -81,14 +130,30 @@
     "position_hand": "first",
     "action_hand": "second",
     "action_map": {
-      "index_only": { "action": "left_click" },
-      "middle_only": { "action": "right_click" },
-      "fist": { "action": "double_click" },
-      "pinch_thumb_index": { "action": "drag" },
-      "pinch_thumb_middle": { "action": "left_click" },
-      "open_palm": { "action": "release" },
-      "thumb_up": { "action": "scroll_up" },
-      "thumb_down": { "action": "scroll_down" }
+      "index_only": {
+        "action": "left_click"
+      },
+      "middle_only": {
+        "action": "right_click"
+      },
+      "fist": {
+        "action": "double_click"
+      },
+      "pinch_thumb_index": {
+        "action": "drag"
+      },
+      "pinch_thumb_middle": {
+        "action": "left_click"
+      },
+      "open_palm": {
+        "action": "release"
+      },
+      "thumb_up": {
+        "action": "scroll_up"
+      },
+      "thumb_down": {
+        "action": "scroll_down"
+      }
     }
   },
   "frame_enhance": {
@@ -115,13 +180,25 @@
   },
   "snap_targeting": {
     "enabled": true,
-    "quad_enabled": false,
-    "quad_calibrated": false,
+    "quad_enabled": true,
+    "quad_calibrated": true,
     "quad": {
-      "tl": [0.15, 0.15],
-      "tr": [0.85, 0.15],
-      "br": [0.85, 0.85],
-      "bl": [0.15, 0.85]
+      "tl": [
+        0.701,
+        0.436
+      ],
+      "tr": [
+        0.3622,
+        0.4047
+      ],
+      "br": [
+        0.3694,
+        0.6306
+      ],
+      "bl": [
+        0.7095,
+        0.9101
+      ]
     },
     "dead_zone": 0.004,
     "dwell_enabled": true,
@@ -129,6 +206,12 @@
     "lock_radius_px": 18,
     "magnet_enabled": false,
     "magnet_grid_px": 4,
-    "control_point_options": [4, 8, 12, 16, 20]
+    "control_point_options": [
+      4,
+      8,
+      12,
+      16,
+      20
+    ]
   }
 }

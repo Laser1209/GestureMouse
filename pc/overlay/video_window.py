@@ -90,9 +90,11 @@ class VideoWindow(QWidget):
     def set_interaction_zone(self, zone):
         self._interaction_zone = zone
 
-    def set_calibration_callbacks(self, on_save=None, on_control_point=None):
+    def set_calibration_callbacks(self, on_save=None, on_control_point=None,
+                                  on_calib_toggle=None):
         self._calib_callbacks["on_save"] = on_save
         self._calib_callbacks["on_control_point"] = on_control_point
+        self._calib_callbacks["on_calib_toggle"] = on_calib_toggle
 
     def set_control_point(self, kp):
         self._control_point = int(kp)
@@ -140,7 +142,7 @@ class VideoWindow(QWidget):
 
     def _maybe_capture_anchor(self, frame, keypoints):
         """跟踪点在某位置停留 ~1s 则记录该锚点并推进到下一个。"""
-        if not frame or keypoints is None:
+        if frame is None or keypoints is None:
             return
         import time as _t
         now = _t.monotonic()
@@ -161,8 +163,9 @@ class VideoWindow(QWidget):
             self._anchor_hold_pos = disp
             return
         if now - self._anchor_hold_since >= 1.0:
-            raw_x = disp[0] / draw_w
-            raw_y = disp[1] / draw_h
+            # 反推视频原始归一化坐标: 先减掉 letterbox 黑边偏移 (ox/oy), 再除 draw 尺寸
+            raw_x = (disp[0] - ox) / draw_w
+            raw_y = (disp[1] - oy) / draw_h
             if self._mirror_display:
                 raw_x = 1.0 - raw_x
             self._anchors.append((raw_x, raw_y))
@@ -462,6 +465,9 @@ class VideoWindow(QWidget):
             else:
                 self._recording_anchors = True
                 self._anchor_index = len(self._anchors)
+            cb = self._calib_callbacks.get("on_calib_toggle")
+            if cb:
+                cb(self._calib_mode)
             self.update()
         elif event.key() == Qt.Key.Key_Return and self._calib_mode:
             self._save_calibration()

@@ -162,6 +162,8 @@ class GestureMapper:
         self._last_target_cursor = None
         self._dwell_since = None
         self._dwell_fire = False
+        # 校准模式抑制: 进入校准(设死点)时暂停所有鼠标动作, 避免自动点击误触屏幕元素
+        self._suppress_actions = False
         self._counter = {}
         self._fired = {}
         self._last_click_ms = {}
@@ -189,6 +191,17 @@ class GestureMapper:
     @property
     def state(self):
         return self._state
+
+    def set_suppress_actions(self, on):
+        """设置校准/设死点模式: 为 True 时暂停所有鼠标动作, 仅保留光标预览。"""
+        self._suppress_actions = bool(on)
+        if on:
+            # 避免残留按住状态在校准结束后误放/误点
+            self._dwell_fire = False
+            self._dwell_since = None
+            self._held_left = False
+            self._held_right = False
+            self._pinch_active = None
 
     def _update_mapping(self):
         self._k = min(self._sw / self._fw, self._sh / self._fh)
@@ -846,6 +859,9 @@ class GestureMapper:
 
         out.keypoints = self._build_keypoints(hr, states=states, mode=self._strategy)
         self._cursor = cursor
+        # 校准/设死点模式: 丢弃所有鼠标动作, 仅保留光标预览, 避免自动点击误触屏幕
+        if self._suppress_actions:
+            out.actions.clear()
         return out
 
     def _build_keypoints(self, hr, states=None, mode=None):

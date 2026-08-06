@@ -52,11 +52,13 @@
 │   │   ├── hand_tracker.py      # MediaPipe 21 关键点封装
 │   │   ├── gesture_mapper.py    # 手势→动作映射 (palm_finger 策略)
 │   │   ├── dual_hand_mapper.py  # 双手模式映射
+│   │   ├── quad_map.py          # 四边形控制区域双线性映射 (纯数学)
 │   │   ├── mouse_controller.py  # pynput + Win32 鼠标注入
 │   │   ├── keypoint_server.py   # 关键点回传 + 命令服务 (port 5100)
 │   │   ├── gui.py               # Qt 入口辅助
 │   │   ├── selftest.py          # 样例图片自检
-│   │   ├── test_mapper.py       # 单元测试 (映射 / 连续性 / 防抖)
+│   │   ├── test_mapper.py       # 单元测试 (映射 / 连续性 / 防抖 / 吸附)
+│   │   ├── test_quad_map.py     # 四边形映射单元测试
 │   │   ├── test_align.py        # 对齐单元测试 (13 项)
 │   │   ├── analyze_metrics.py   # 指标分析 (FPS / 延迟 / 连续性)
 │   │   ├── capture_stream.py    # 流捕获工具
@@ -64,12 +66,12 @@
 │   ├── overlay/                 # PyQt6 叠层
 │   │   ├── cursor_state.py      # 光标状态管理
 │   │   ├── gaze_overlay.py      # 圆环光标 + 注视轨迹拖尾
-│   │   ├── video_window.py      # 视频画面 + 状态窗口
+│   │   ├── video_window.py      # 视频画面 + 状态窗口 + 四边形校准 UI
 │   │   └── smoke_test.py        # 叠层冒烟测试
 │   └── models/
 │       └── gesture_recognizer.task   # MediaPipe 手势识别模型
 ├── config/                      # 运行时热加载配置 (JSON)
-│   ├── gesture_map.json         # 手势→动作映射 / 平滑 / 死区 / 映射模式
+│   ├── gesture_map.json         # 手势→动作映射 / 平滑 / 死区 / 四边形 / 吸附 / 手机参数
 │   └── overlay.json             # 圆环 / 涟漪 / 拖尾参数
 ├── docs/                        # 文档
 │   ├── images/                  # 测试截图与样例图片
@@ -80,7 +82,9 @@
 │   ├── TEST_REPORT_TEMPLATE.md  # 测试报告模板
 │   ├── REVISION_GUIDE.md        # 版本控制与回退指南
 │   ├── gesture_optimization_report.md      # 手势优化报告
-│   └── 手势控制电脑开源调研与落地分析.md     # 开源调研与可行性
+│   ├── 手势控制电脑开源调研与落地分析.md     # 开源调研与可行性
+│   └── superpowers/plans/       # 功能实现计划 (2026-08-07-*.md)
+├── crash_traceback.log          # 崩溃日志 (全局异常钩子写入, 诊断用)
 ├── metrics/                     # 性能指标采集
 │   ├── phase1_smoke/            # 冒烟测试 JSONL
 │   └── *.csv                    # 逐帧指标 CSV
@@ -172,7 +176,7 @@
 │  VideoDecoder (PyAV) → HandTracker (MediaPipe 21 pts)              │
 │       │                                                             │
 │       ▼                                                             │
-│  GestureMapper (palm_finger 策略) → MouseController (pynput+Win32) │
+│  GestureMapper (palm_finger + 四边形吸附) → MouseController (pynput+Win32) │
 │       │                                                             │
 │       ▼                                                             │
 │  KeypointServer :5100 (JSON + ACK + 心跳)                          │
@@ -266,6 +270,38 @@ screen_y = ny * screen_h * abs_gain
 
 避免多重坐标变换（letterbox 缩放 + gain 放大）叠加产生不可预测偏移。
 
+#### 8. 四边形控制区域 + 吸附瞄准（snap_targeting）
+
+> 解决"光标太灵敏选不准对象"：磁铁网格治"抖"，停留点击治"瞄不准"，四边形控制区提升舒适度与可控性。
+
+[quad_map.py](file:///d:/手势控制电脑demo/pc/server/quad_map.py) 用双线性反解（Newton 迭代）把手在用户自定义四边形内的归一化坐标映射到全屏。4 个锚点（TL/TR/BR/BL）在视频窗口内校准，[gesture_mapper.py](file:///d:/手势控制电脑demo/pc/server/gesture_mapper.py) 内核对齐后启用：
+
+| 子特性 | 配置键 | 默认 | 作用 |
+| ------ | ------ | ---- | ---- |
+| 四边形控制区 | `quad_enabled` | false | 手只在四边形内活动，映射到全屏，操控更舒适 |
+| 死区防抖 | `dead_zone` | 0.004 | 手位移小于阈值时光标不动，抑制微抖 |
+| 磁铁网格 | `magnet_enabled` / `magnet_grid_px` | false / 4 | 光标吸附到最近网格，稳定点选 |
+| 停留自动点击 | `dwell_enabled` / `dwell_ms` / `lock_radius_px` | true / 600 / 18 | 光标锁圈内停留 0.6s 自动左键 |
+| 跟踪点选择 | `control_point` / `control_point_options` | 4 / [4,8,12,16,20] | 用哪个关键点控制光标 |
+
+**校准流程**（`--show-window` 模式）：
+
+1. **空格** 进入校准模式（同时暂停所有鼠标动作，防止停留误触）
+2. 用跟踪点（默认拇指尖 KP4）依次移到 4 个角落，**每个停留 1 秒**逐个录入
+3. 绿色虚线四边形框好 → **回车** 保存 → 自动写回 `gesture_map.json` 并热刷新映射器
+4. 此后光标只在四边形内映射到全屏
+
+> [!note] 🛡️ 校准防误触
+> 进入校准模式时通过 `mapper.set_suppress_actions(True)` 丢弃所有鼠标动作，只保留光标预览，避免停留自动点击误触屏幕元素。退出/保存后自动恢复。
+
+#### 9. 夜间视觉增强（frame_enhance）
+
+[frame_enhance.py](file:///d:/手势控制电脑demo/pc/server/frame_enhance.py) 自适应低光增强：按亮度估计选择 gamma 区间（`gamma_min`~`gamma_max`）+ CLAHE 对比度，提升暗光下手势识别率。配置在 `gesture_map.json` 的 `frame_enhance` 段。
+
+#### 10. PC→手机配置下发
+
+PC 连接时把 `gesture_map.json` 的 `mobile` 段（分辨率 / 帧率 / 码率 / 摄像头参数）推给手机，[KeypointClient.kt](file:///d:/手势控制电脑demo/android-app/app/src/main/java/com/gesturemouse/net/KeypointClient.kt) 写入 `gesturemouse_config.conf`，重启后自动生效。支持 5 个摄像头参数：`camera_facing` / `focus_mode` / `exposure_compensation` / `mirror` / `zoom`。
+
 ### 开发流程
 
 #### 5 种启动模式（默认 mode 2）
@@ -304,6 +340,10 @@ screen_y = ny * screen_h * abs_gain
 | 骨骼方向不对                  | 手机镜像显示 vs PC 推理坐标                                     | `SkeletonOverlay` x 坐标翻转对齐                            | `test_align.py` 13 项通过                                     |
 | 模型路径含中文                | MediaPipe 加载非 ASCII 路径失败                                 | `safe_model_path()` 复制到 `%TEMP%` 临时目录              | `[MODEL]` 日志                                                |
 | 单帧异常崩线程                | 外层 try/except 包整个 worker 循环                              | 每帧独立 try/except                                           | `[WORKER_ERR] streak=` 日志                                   |
+| 启动闪退（TypeError）       | `set_calibration_callbacks` 缺少 `on_calib_toggle` 参数      | 补齐方法签名参数                                               | 启动后窗口正常显示                                           |
+| 启动闪退（UnboundLocalError）| worker 内重赋值 `tracker` 未声明 `nonlocal` 遮蔽闭包变量     | 移除无效的跟踪器重建逻辑，`tracker` 保持只读闭包              | `FPS=` / `gesture=` 正常输出                                |
+| 设死点后误触屏幕元素        | 校准停留与停留自动点击(600ms) 冲突                           | 校准模式 `set_suppress_actions(True)` 丢弃所有鼠标动作        | 校准/保存无点击                                               |
+| 设死点后崩溃（鼠标转圈）    | GUI 重建 mapper 与 worker 并发读写，拿到半初始化对象         | `threading.Lock` 保护 mapper + 全局 `sys.excepthook` 写崩溃日志 | 多帧稳定运行 + `crash_traceback.log`                        |
 
 ## 快速开始（PC 端，webcam 兜底模式）
 
@@ -365,6 +405,9 @@ python pc/overlay/smoke_test.py
 ## 配置
 
 - [config/gesture_map.json](file:///d:/手势控制电脑demo/config/gesture_map.json)：手势→动作映射、平滑系数、死区、映射模式（absolute / relative）
+  - `snap_targeting`：四边形控制区（`quad`）、死区（`dead_zone`）、磁铁网格（`magnet_enabled` / `magnet_grid_px`）、停留点击（`dwell_enabled` / `dwell_ms` / `lock_radius_px`）、跟踪点（`control_point`）
+  - `frame_enhance`：夜间视觉增强（gamma + CLAHE）
+  - `mobile`：PC 下发到手机的推流参数（分辨率 / 帧率 / 码率 / 摄像头参数）
 - [config/overlay.json](file:///d:/手势控制电脑demo/config/overlay.json)：圆环、涟漪、注视轨迹拖尾的颜色/粗细/消散速度等参数，运行时实时生效
 
 ## 手势映射（默认 palm_finger 策略）
@@ -372,21 +415,23 @@ python pc/overlay/smoke_test.py
 | 手势                      | 动作                     |
 | ------------------------- | ------------------------ |
 | 🖐️ 手掌整体（掌心位置） | 移动光标                 |
-| ☝️ 仅食指伸直           | 按住左键                 |
-| 🖕 仅中指伸直             | 按住右键                 |
-| ✊ 握拳（四指攥起）       | 双击                     |
+| 🤏 拇指+食指捏合         | 按住左键（拖动）         |
+| ☝️ 中指弯曲             | 单击右键                 |
 | 👍 拇指朝上               | 向上滚动                 |
 | 👎 拇指朝下               | 向下滚动                 |
 | 🖐️ 五指全部张开         | 释放所有按住的键（取消） |
 
-> 食指/中指为"按下-保持-释放"语义：保持手势时按键持续按住，只有张开手掌（或手离开画面）才释放。
-> 旧策略（模型分类驱动：Pointing_Up 移动 / 捏合点击 / Victory 右键）可通过 `config/gesture_map.json` 的 `control_strategy: "model_gesture"` 回退启用。
+> 捏合为"按下-保持-释放"语义：保持捏合即持续按住左键拖动，只有张开手掌（或手离开画面）才释放。
+> 旧策略（食指独伸左键 / 中指独伸右键 / 握拳双击）可通过 `config/gesture_map.json` 的 `control_strategy: "model_gesture"` 回退启用。
 
 ## 测试
 
 ```bash
-# 单元测试（手势映射 / 连续性 / 防抖 / 回退）
+# 单元测试（手势映射 / 连续性 / 防抖 / 回退 / 吸附）
 python pc/server/test_mapper.py
+
+# 四边形映射单元测试
+python pc/server/test_quad_map.py
 
 # 对齐单元测试（13 项）
 python pc/server/test_align.py
@@ -420,6 +465,7 @@ python pc/server/analyze_metrics.py metrics/run.csv
 - [docs/TEST_REPORT_TEMPLATE.md](file:///d:/手势控制电脑demo/docs/TEST_REPORT_TEMPLATE.md)：测试报告模板
 - [docs/REVISION_GUIDE.md](file:///d:/手势控制电脑demo/docs/REVISION_GUIDE.md)：版本控制、回退与可回溯操作指南
 - [docs/gesture_optimization_report.md](file:///d:/手势控制电脑demo/docs/gesture_optimization_report.md)：手势优化报告
+- [docs/superpowers/plans/](file:///d:/手势控制电脑demo/docs/superpowers/plans/)：功能实现计划（等腰四边形吸附点击、可配置推流质量、配置下发与摄像头参数）
 
 ## 许可
 
