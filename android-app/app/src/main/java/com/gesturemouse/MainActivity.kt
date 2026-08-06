@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.gesturemouse.cam.Camera2Streamer
 import com.gesturemouse.media.H264Encoder
 import com.gesturemouse.media.H264PreviewDecoder
+import com.gesturemouse.net.AppConfig
 import com.gesturemouse.net.CommandResult
 import com.gesturemouse.net.Config
 import com.gesturemouse.net.KeypointClient
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var cursorDirectionFlipped = false  // false=正向, true=反向
     private var syncState: String = "IDLE" // IDLE / SYNCING / STREAMING / ERROR
+    private var appConfig: AppConfig = AppConfig.defaults()
 
     private fun dumpDebug(msg: String) {
         try {
@@ -111,6 +113,8 @@ class MainActivity : AppCompatActivity() {
 
         // 注册 USB 广播接收器: 插上 USB 后探测 PC 端, 若已启动则自动唤醒推流界面
         registerUsbReceiver()
+
+        appConfig = AppConfig.load(this)
 
         requestCamera()
     }
@@ -234,7 +238,7 @@ class MainActivity : AppCompatActivity() {
         updateRunningUi(true)
 
         // 以设备摄像头实际支持的 16:9 尺寸为基准
-        val (camW, camH) = Camera2Streamer.queryBest16to9Size(this, Config.WIDTH)
+        val (camW, camH) = Camera2Streamer.queryBest16to9Size(this, appConfig.width)
         actualWidth = camW
         actualHeight = camH
         Log.i(tag, "设备 16:9 尺寸: ${camW}x${camH}")
@@ -247,7 +251,7 @@ class MainActivity : AppCompatActivity() {
         this.previewDecoder = previewDecoder
 
         val enc = H264Encoder(
-            actualWidth, actualHeight, Config.BITRATE, Config.FPS, Config.I_FRAME_INTERVAL,
+            actualWidth, actualHeight, appConfig.bitrate, appConfig.fps, appConfig.iFrameInterval,
         ) { packet ->
             streamServer?.enqueue(packet)
             previewDecoder.feed(packet.data, packet.ptsMs.toLong() * 1000)
@@ -267,6 +271,8 @@ class MainActivity : AppCompatActivity() {
             this, enc.inputSurface ?: Surface(surfaceTexture), null,
             previewWidth = actualWidth,
             previewHeight = actualHeight,
+            fpsMin = appConfig.cameraFpsMin,
+            fpsMax = appConfig.cameraFpsMax,
             onStatus = { msg -> runOnUiThread { statusView.text = msg } },
             onOpened = { sensorOrientation, isFront ->
                 rotationDeg = computeHeaderRotation(sensorOrientation, isFront)

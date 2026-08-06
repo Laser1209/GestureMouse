@@ -25,6 +25,8 @@ class Camera2Streamer(
     private val previewTexture: SurfaceTexture?,
     private val previewWidth: Int = 1280,
     private val previewHeight: Int = 720,
+    private val fpsMin: Int = 24,
+    private val fpsMax: Int = 30,
     private val onStatus: (String) -> Unit,
     private val onOpened: (sensorOrientation: Int, isFront: Boolean) -> Unit,
     imageReader: ImageReader? = null,
@@ -199,7 +201,7 @@ class Camera2Streamer(
                             )
                             set(
                                 CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
-                                Range(24, 30),
+                                Range(fpsMin, fpsMax),
                             )
                             cropRegion?.let { region ->
                                 set(CaptureRequest.SCALER_CROP_REGION, region)
