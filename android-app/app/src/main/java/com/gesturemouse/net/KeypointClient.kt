@@ -8,9 +8,11 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.Socket
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -97,14 +99,14 @@ class KeypointClient(
                 for ((k, v) in params) put(k, v)
             }
             try {
-                val result = java.util.concurrent.CompletableFuture<CommandResult>()
+                val result = CompletableFuture<CommandResult>()
                 ackWaiters[id] = { cr -> result.complete(cr) }
                 pendingCommands.add(msg.toString())
                 val ack = result.get(COMMAND_ACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 ackWaiters.remove(id)
                 if (ack.ok) return ack
                 lastErr = ack.error ?: "not ok"
-            } catch (e: java.util.concurrent.TimeoutException) {
+            } catch (e: TimeoutException) {
                 ackWaiters.remove(id)
                 lastErr = "ack timeout (attempt ${attempt + 1})"
                 Thread.sleep(200L)
