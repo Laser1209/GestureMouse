@@ -523,6 +523,11 @@ class GestureMapper:
 
     # ===== 四方向滚动 =====
 
+    def _curled_fingers(self, states):
+        """返回处于蜷曲状态的手指名列表 (拇指之外的 4 指)。"""
+        return [n for n in ("index", "middle", "ring", "pinky")
+                if not states.get(n, False)]
+
     def _detect_scroll_direction(self, lms, states) -> Optional[str]:
         """检测拇指方向, 返回 "up"/"down"/"left"/"right"/None"""
         if not states.get("thumb", False):
@@ -530,14 +535,10 @@ class GestureMapper:
         if self._fist(states):
             return None
         # 至少两指蜷曲
-        curled = [n for n in ("index", "middle", "ring", "pinky")
-                  if not states.get(n, False)]
-        if len(curled) < 2:
+        if len(self._curled_fingers(states)) < 2:
             return None
 
         thumb_tip = lms[4]
-        thumb_mcp = lms[2]
-        wrist = lms[0]
         palm = self._hand_center(lms)
 
         # 拇指尖相对于掌心的方向向量
@@ -634,8 +635,7 @@ class GestureMapper:
             return False
         if self._fist(states):
             return False
-        curled = [n for n in ("index", "middle", "ring", "pinky") if not states.get(n, False)]
-        if len(curled) < 2:
+        if len(self._curled_fingers(states)) < 2:
             return False
         thumb_tip = lms[4]
         wrist = lms[0]
@@ -878,11 +878,3 @@ class GestureMapper:
             "state": self._state,
             "ts": hr.ts_ms,
         }
-
-    # ===== 兼容旧策略 =====
-
-    def _process_palm_finger(self, hr, out):
-        return self.process(hr)
-
-    def _process_model_gesture(self, hr, out):
-        return self.process(hr)

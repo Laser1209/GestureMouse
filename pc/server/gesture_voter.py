@@ -46,10 +46,7 @@ class GestureVoter:
         """
         # 没有手 → 重置
         if raw_gesture is None or raw_gesture == "no_hand":
-            self._window.clear()
-            self._current = None
-            self._current_count = 0
-            self._last_output = None
+            self.reset()
             return None
 
         self._window.append(raw_gesture)

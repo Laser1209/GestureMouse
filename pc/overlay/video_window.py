@@ -7,6 +7,8 @@ PC 端视频窗口 + 骨架渲染 + 实时状态反馈
 """
 from collections import deque
 import math
+import time
+
 import numpy as np
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QPointF
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QFont, QBrush, QPolygonF, QPixmap, QIcon
@@ -144,8 +146,7 @@ class VideoWindow(QWidget):
         """跟踪点在某位置停留 ~1s 则记录该锚点并推进到下一个。"""
         if frame is None or keypoints is None:
             return
-        import time as _t
-        now = _t.monotonic()
+        now = time.monotonic()
         h, w = frame.shape[:2]
         ox, oy, draw_w, draw_h = self._letterbox(w, h)
         disp = self._control_point_display(keypoints, ox, oy, draw_w, draw_h)

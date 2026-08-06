@@ -1,3 +1,4 @@
+import select
 import socket
 import struct
 import time
@@ -125,7 +126,6 @@ class H264SocketSource(VideoSource):
     def _more_pending(self):
         """sock 是否还有立刻可读的字节 (非阻塞). 用于主动丢帧判定."""
         try:
-            import select
             r, _, _ = select.select([self._sock], [], [], 0)
             return bool(r)
         except Exception:
@@ -161,24 +161,14 @@ class H264SocketSource(VideoSource):
         return True, img, ts
 
     def stop(self):
-        if getattr(self, "_ctx", None) is not None:
-            try:
-                self._ctx.close()
-            except Exception:
-                pass
-            self._ctx = None
-        if self._file is not None:
-            try:
-                self._file.close()
-            except Exception:
-                pass
-            self._file = None
-        if self._sock is not None:
-            try:
-                self._sock.close()
-            except Exception:
-                pass
-            self._sock = None
+        for attr in ("_ctx", "_file", "_sock"):
+            obj = getattr(self, attr, None)
+            if obj is not None:
+                try:
+                    obj.close()
+                except Exception:
+                    pass
+                setattr(self, attr, None)
 
 
 def create_source(source_type, adb=None, video_path=None, camera_index=0):

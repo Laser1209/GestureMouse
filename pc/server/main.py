@@ -137,22 +137,20 @@ def safe_model_path(path):
 
 def apply_action(mouse, act):
     kind = act[0]
-    if kind == "move":
+    if kind in ("move", "drag_move"):
         mouse.move(act[1], act[2])
     elif kind == "click":
         mouse.click(act[1])
-    elif kind == "right_click":
-        mouse.right_click()
-    elif kind == "double_click":
-        mouse.double_click()
     elif kind == "press":
         mouse.press(act[1])
     elif kind == "release":
         mouse.release(act[1])
+    elif kind == "right_click":
+        mouse.right_click()
+    elif kind == "double_click":
+        mouse.double_click()
     elif kind == "drag_start":
         mouse.drag_start()
-    elif kind == "drag_move":
-        mouse.drag_move(act[1], act[2])
     elif kind == "drag_end":
         mouse.drag_end()
     elif kind == "scroll":
@@ -427,6 +425,12 @@ def main():
         return None  # 默认 ack (ok=true)
 
     # ====== 校准回写: 四边形锚点 / 跟踪点 -> gesture_map.json, 并刷新 mapper ======
+    def _write_config():
+        """把修改后的 gmap_cfg 持久化到 gesture_map.json。"""
+        with open(os.path.join(args.config_dir, "gesture_map.json"),
+                  "w", encoding="utf-8") as f:
+            json.dump(gmap_cfg, f, ensure_ascii=False, indent=2)
+
     def save_calibration(anchors):
         """把 4 锚点写回 gesture_map.json 的 snap_targeting.quad 并启用四边形。"""
         names = ["tl", "tr", "br", "bl"]
@@ -436,9 +440,7 @@ def main():
             gmap_cfg.setdefault("snap_targeting", {})["quad"] = quad
             gmap_cfg["snap_targeting"]["quad_calibrated"] = True
             gmap_cfg["snap_targeting"]["quad_enabled"] = True
-            with open(os.path.join(args.config_dir, "gesture_map.json"),
-                      "w", encoding="utf-8") as f:
-                json.dump(gmap_cfg, f, ensure_ascii=False, indent=2)
+            _write_config()
             print("[CALIB] saved 4 anchors to gesture_map.json")
         except Exception as e:  # noqa: BLE001
             print(f"[CALIB] save failed: {e!r}")
@@ -446,9 +448,7 @@ def main():
     def save_control_point(kp):
         try:
             gmap_cfg["control_point"] = int(kp)
-            with open(os.path.join(args.config_dir, "gesture_map.json"),
-                      "w", encoding="utf-8") as f:
-                json.dump(gmap_cfg, f, ensure_ascii=False, indent=2)
+            _write_config()
             print(f"[CALIB] control_point set to {kp}")
         except Exception as e:  # noqa: BLE001
             print(f"[CALIB] cp save failed: {e!r}")
@@ -563,11 +563,10 @@ def main():
                     pc_process_ms = (move_done_ts - frame_t0) * 1000.0
                     lat_samples.append(pc_process_ms)
                     if (total_frames & 0x3F) == 0 and lat_samples:  # 每 ~64 帧 / 2 秒打印一次延迟统计
-                        import numpy as _np
-                        arr = _np.asarray(lat_samples[-256:], dtype=_np.float64)
-                        p50 = float(_np.percentile(arr, 50))
-                        p95 = float(_np.percentile(arr, 95))
-                        p99 = float(_np.percentile(arr, 99))
+                        arr = np.asarray(lat_samples[-256:], dtype=np.float64)
+                        p50 = float(np.percentile(arr, 50))
+                        p95 = float(np.percentile(arr, 95))
+                        p99 = float(np.percentile(arr, 99))
                         avg = float(arr.mean())
                         print(
                             f"[LAT] PC p50={p50:.1f}ms p95={p95:.1f}ms p99={p99:.1f}ms avg={avg:.1f}ms"
@@ -587,27 +586,18 @@ def main():
                             real_x, real_y = mouse.position()
                         except Exception:
                             real_x = real_y = None
-                    if norm:
-                        norm_info = f"norm=({norm[0]:.3f}, {norm[1]:.3f}) " if norm else ""
+                    norm_info = (f"norm=({norm[0]:.3f}, {norm[1]:.3f}) "
+                                 if norm else "")
+                    base = (f"[CURSOR] {norm_info}"
+                            f"screen({scr_sz[0]}x{scr_sz[1]}) mode={mode} gain={ag} | "
+                            f"set=({cursor_x},{cursor_y})")
+                    if real_x is None:
+                        print(base)
                     else:
-                        norm_info = ""
-                    if real_x is not None:
                         dx = real_x - cursor_x
                         dy = real_y - cursor_y
                         status = "[OK]" if (abs(dx) <= 2 and abs(dy) <= 2) else "[WARN] OFFSET"
-                        print(
-                            f"[CURSOR] {norm_info}"
-                            f"screen({scr_sz[0]}x{scr_sz[1]}) mode={mode} gain={ag} | "
-                            f"set=({cursor_x},{cursor_y}) | "
-                            f"get=({real_x},{real_y}) | "
-                            f"delta=({dx},{dy}) {status}"
-                        )
-                    else:
-                        print(
-                            f"[CURSOR] {norm_info}"
-                            f"screen({scr_sz[0]}x{scr_sz[1]}) mode={mode} gain={ag} | "
-                            f"set=({cursor_x},{cursor_y})"
-                        )
+                        print(base + f" | get=({real_x},{real_y}) | delta=({dx},{dy}) {status}")
                 # --- 每 ~2 秒打印一次坐标体系总览 (主屏DPI / 映射屏幕尺寸) ---
                 if total_frames > 0 and (total_frames % 120 == 0):
                     try:
@@ -632,7 +622,10 @@ def main():
                     ("WAIT_STREAM" if phone_connected else
                      ("CONNECTED" if ks.client_connected else "IDLE"))
                 )
-                if out.keypoints:
+
+                def enriched(out):
+                    """把 out.feedback 补上连接/同步状态, 返回带 feedback 的 keypoints 副本。"""
+                    kp = dict(out.keypoints) if out.keypoints else {}
                     fb = dict(out.feedback) if (hasattr(out, 'feedback') and out.feedback) else {}
                     fb.update({
                         "phone_connected": phone_connected,
@@ -641,24 +634,15 @@ def main():
                         "device_serial": runtime["device_serial"] or "",
                         "source_running": runtime["source_ready"],
                     })
-                    out.keypoints["feedback"] = fb
-                    out.keypoints["gesture_label"] = out.gesture_label
-                    ks.push(out.keypoints)
+                    kp["feedback"] = fb
+                    kp["gesture_label"] = out.gesture_label
+                    return kp
+
+                if out.keypoints:
+                    ks.push(enriched(out))
                 if video_window is not None:
                     try:
-                        kp_with_fb = dict(out.keypoints) if out.keypoints else {}
-                        # 即使没有 out.keypoints (无手时) 也塞一份空+conn 信息
-                        fb = dict(out.feedback) if (hasattr(out, 'feedback') and out.feedback) else {}
-                        fb.update({
-                            "phone_connected": phone_connected,
-                            "phone_hb_age_sec": conn_age,
-                            "pc_state": pc_state_label,
-                            "device_serial": runtime["device_serial"] or "",
-                            "source_running": runtime["source_ready"],
-                        })
-                        kp_with_fb["feedback"] = fb
-                        kp_with_fb["gesture_label"] = out.gesture_label
-                        video_window.update_signal.emit(frame, kp_with_fb)
+                        video_window.update_signal.emit(frame, enriched(out))
                     except RuntimeError:
                         video_window = None
                 if metrics is not None:

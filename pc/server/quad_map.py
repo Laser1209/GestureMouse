@@ -55,8 +55,7 @@ def inside_quad(point, corners, tol=0.02):
 
 def area(corners):
     """四边形面积 (Shoelace), 用于判断是否退化。"""
-    pts = corners + [corners[0]]
-    s = 0.0
-    for i in range(len(pts) - 1):
-        s += pts[i][0] * pts[i + 1][1] - pts[i + 1][0] * pts[i][1]
+    s = sum(corners[i][0] * corners[(i + 1) % 4][1]
+            - corners[(i + 1) % 4][0] * corners[i][1]
+            for i in range(4))
     return abs(s) / 2.0
