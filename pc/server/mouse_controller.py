@@ -31,9 +31,8 @@ class MouseController:
             ctypes.windll.user32.SetCursorPos(x, y)
 
     def click(self, button="left"):
-        b = _Button.left if button == "left" else _Button.right
         if self._mode == "pynput":
-            self._c.click(b)
+            self._c.click(self._btn(button))
         else:
             self._send_button(button, down=True)
             self._send_button(button, down=False)
@@ -64,16 +63,14 @@ class MouseController:
             self._send_button("left", down=False)
 
     def press(self, button="left"):
-        b = _Button.left if button == "left" else _Button.right
         if self._mode == "pynput":
-            self._c.press(b)
+            self._c.press(self._btn(button))
         else:
             self._send_button(button, down=True)
 
     def release(self, button="left"):
-        b = _Button.left if button == "left" else _Button.right
         if self._mode == "pynput":
-            self._c.release(b)
+            self._c.release(self._btn(button))
         else:
             self._send_button(button, down=False)
 
@@ -82,6 +79,10 @@ class MouseController:
             self._c.scroll(int(dx), int(dy))
         else:
             self._send_wheel(int(dy))
+
+    @staticmethod
+    def _btn(button):
+        return _Button.left if button == "left" else _Button.right
 
     def _send_button(self, button, down):
         flag = 0x0002 if button == "left" else 0x0008

@@ -129,12 +129,8 @@ class KeypointServer:
     def push(self, payload):
         with self._lock:
             client = self._client
-        if client is None:
-            return
-        try:
-            client.sendall((json.dumps(payload) + "\n").encode())
-        except OSError:
-            pass
+        if client is not None:
+            self._send_to(client, payload)
 
     def stop(self):
         self._running = False

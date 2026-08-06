@@ -80,16 +80,11 @@ class HandTracker:
             if res.handedness and i < len(res.handedness) and res.handedness[i]:
                 handedness = res.handedness[i][0].category_name
 
-            if conf < self._min_conf:
-                results.append(HandResult(
-                    present=True, landmarks=lms, gesture="",
-                    confidence=conf, ts_ms=ts_ms, handedness=handedness,
-                ))
-            else:
-                results.append(HandResult(
-                    present=True, landmarks=lms, gesture=name,
-                    confidence=conf, ts_ms=ts_ms, handedness=handedness,
-                ))
+            results.append(HandResult(
+                present=True, landmarks=lms,
+                gesture=name if conf >= self._min_conf else "",
+                confidence=conf, ts_ms=ts_ms, handedness=handedness,
+            ))
 
         # 按 x 坐标排序 (画面左→右)，保持稳定顺序
         results.sort(key=lambda r: r.landmarks[0][0] if r.landmarks else 0)

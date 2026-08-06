@@ -1,6 +1,7 @@
 import subprocess
 import shutil
 import os
+import time
 
 
 def find_adb():
@@ -68,9 +69,7 @@ class AdbTunnel:
 
         timeout_sec=None => 无限等待。每 interval_sec 检查一次。
         """
-        import time
         t0 = time.monotonic()
-        last_count = None
         while True:
             try:
                 devs = self.devices()
@@ -80,8 +79,6 @@ class AdbTunnel:
                 return devs[0]
             if timeout_sec is not None and time.monotonic() - t0 > timeout_sec:
                 return None
-            if last_count != len(devs):
-                last_count = len(devs)
             time.sleep(interval_sec)
 
     def ensure_reverse(self, port_map):
