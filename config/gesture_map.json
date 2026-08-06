@@ -90,5 +90,13 @@
       "thumb_up": { "action": "scroll_up" },
       "thumb_down": { "action": "scroll_down" }
     }
+  },
+  "frame_enhance": {
+    "enabled": true,
+    "dark_luma_threshold": 60,
+    "gamma_min": 0.6,
+    "gamma_max": 1.0,
+    "clahe_clip": 2.0,
+    "clahe_tile": 8
   }
 }

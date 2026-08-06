@@ -291,8 +291,14 @@ def main():
     else:
         print("[USB] Waiting for phone command pc_start_stream... (or press Enter to start manually)")
 
-    tracker = HandTracker(safe_model_path(args.model))
     dual_enabled = gmap_cfg.get("dual_hand", {}).get("enabled", False)
+    # 性能优化: 单手模式只识别 1 只手上的检测 → 识别耗时减半 (hands=2 ~21ms ~48fps -> hands=1 ~10ms ~95fps)
+    num_hands = 2 if dual_enabled else 1
+    enhance_cfg = gmap_cfg.get("frame_enhance", {})
+    tracker = HandTracker(
+        safe_model_path(args.model), num_hands=num_hands,
+        frame_enhance_cfg=enhance_cfg,
+    )
     if dual_enabled:
         mapper = DualHandMapper(gmap_cfg, (sw, sh), (int(fw), int(fh)))
         print("[DUAL] Dual-hand mode enabled: hand1=cursor, hand2=actions")
@@ -613,7 +619,10 @@ def main():
                 # 严重连续错误时, 重置 tracker/mapper 之外的状态 (避免一帧崩后后续每帧都崩)
                 if error_streak >= 20:
                     try:
-                        tracker = HandTracker(safe_model_path(args.model))
+                        tracker = HandTracker(
+                            safe_model_path(args.model), num_hands=num_hands,
+                            frame_enhance_cfg=enhance_cfg,
+                        )
                     except Exception:  # noqa: BLE001
                         pass
                     error_streak = 0

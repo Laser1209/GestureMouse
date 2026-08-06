@@ -1,10 +1,20 @@
 # GestureMouse 手势控制电脑
 
+
+
+```bat
+    ______                __                  __  ___                  
+    / ____/_  _____  _____/ /________  _____  /  ^|/  /___  __  __________ 
+   / / __/ / / / _ \/ ___/ __/ ___/ / / / _ \/ /^|_/ / __ \/ / / / ___/ _ \ 
+  / /_/ / /_/ /  __(__  ) /_/ /  / /_/ /  __/ /  / / /_/ / /_/ (__  )  __/ 
+  \____/\__,_/\___/____/\__/_/   \__,_/\___/_/  /_/\____/\__,_/____/\___/
+```
+
+用安卓手机摄像头识别手势、通过 USB 远程控制电脑鼠标的开源方案。
+
 <p align="center">
   <img src="GM_LOGO.png" alt="GestureMouse Logo" width="220">
 </p>
-
-用安卓手机摄像头识别手势、通过 USB 远程控制电脑鼠标的开源方案。
 
 ## 定位
 
@@ -106,7 +116,7 @@
 └── README.md
 ```
 
-> [!note] 路径稳定性
+> [!note] ✏️ 路径稳定性
 > `pc/server/main.py` 通过 `os.path.dirname(os.path.dirname(os.path.abspath(__file__)))` 解析项目根目录，因此 `pc/` 与 `config/`、`pc/models/` 的相对位置不可变动。`dev/` 内的脚本均已适配 `dev/` 子目录（解析父目录为项目根）。
 
 ## 技术路线
@@ -115,32 +125,32 @@
 
 **PC 端（Python 3.10+）**
 
-| 组件 | 库 / API | 用途 |
-|---|---|---|
-| 手势识别 | MediaPipe Tasks (`gesture_recognizer.task`) | 21 关键点检测 + 7 类手势分类 |
-| 视频解码 | PyAV (`av>=13`) | H.264 硬解 (adb / webcam / video 多源) |
-| GUI 渲染 | PyQt6 (`>=6.6`) | VideoWindow 画面 + 状态; GazeOverlay 圆环光标 |
-| 鼠标注入 | pynput (`>=1.7`) + Win32 `SetCursorPos` | 移动 / 点击 / 滚动 / 拖拽 |
-| 图像处理 | OpenCV (`>=4.9`) + NumPy (`>=1.24`) | 格式转换 / 矩阵运算 |
+| 组件     | 库 / API                                      | 用途                                          |
+| -------- | --------------------------------------------- | --------------------------------------------- |
+| 手势识别 | MediaPipe Tasks (`gesture_recognizer.task`) | 21 关键点检测 + 7 类手势分类                  |
+| 视频解码 | PyAV (`av>=13`)                             | H.264 硬解 (adb / webcam / video 多源)        |
+| GUI 渲染 | PyQt6 (`>=6.6`)                             | VideoWindow 画面 + 状态; GazeOverlay 圆环光标 |
+| 鼠标注入 | pynput (`>=1.7`) + Win32 `SetCursorPos`   | 移动 / 点击 / 滚动 / 拖拽                     |
+| 图像处理 | OpenCV (`>=4.9`) + NumPy (`>=1.24`)       | 格式转换 / 矩阵运算                           |
 
 **Android 端（Kotlin, minSdk 24+）**
 
-| 组件 | API | 用途 |
-|---|---|---|
-| 摄像头采集 | Camera2 API | YUV 帧捕获 |
-| 视频编码 | MediaCodec H.264 硬编 | 低延迟推流编码 |
-| USB 通信 | Socket + ADB reverse | 视频流推送 + 关键点回传 |
-| 骨骼渲染 | 自定义 View (`SkeletonOverlay`) | 21 点骨骼 Overlay 绘制 |
-| USB 监听 | `BroadcastReceiver` | 插拔事件 → 自动唤醒界面 |
+| 组件       | API                               | 用途                     |
+| ---------- | --------------------------------- | ------------------------ |
+| 摄像头采集 | Camera2 API                       | YUV 帧捕获               |
+| 视频编码   | MediaCodec H.264 硬编             | 低延迟推流编码           |
+| USB 通信   | Socket + ADB reverse              | 视频流推送 + 关键点回传  |
+| 骨骼渲染   | 自定义 View (`SkeletonOverlay`) | 21 点骨骼 Overlay 绘制   |
+| USB 监听   | `BroadcastReceiver`             | 插拔事件 → 自动唤醒界面 |
 
 **通信层**
 
-| 通道 | 端口 | 方向 | 协议 |
-|---|---|---|---|
-| 视频流 | tcp:27183 | 手机 → PC | H.264 裸流 (Socket 长连接) |
-| 关键点 / 命令 | tcp:5100 | PC ↔ 手机 (双向) | JSON 行协议 + ACK + 1s 心跳 |
+| 通道          | 端口      | 方向              | 协议                        |
+| ------------- | --------- | ----------------- | --------------------------- |
+| 视频流        | tcp:27183 | 手机 → PC        | H.264 裸流 (Socket 长连接)  |
+| 关键点 / 命令 | tcp:5100  | PC ↔ 手机 (双向) | JSON 行协议 + ACK + 1s 心跳 |
 
-> [!tip] 低延迟优化
+> [!tip] 💡 低延迟优化
 > 控制链路启用 `TCP_NODELAY`（关闭 Nagle），socket buffer 设为 16KB，确保心跳 / 命令小包立即到达。
 
 ### 架构设计
@@ -174,12 +184,12 @@
 
 **线程模型**
 
-| 线程 | 职责 | 容错 |
-|---|---|---|
-| 主线程 | Qt 事件循环（VideoWindow `paintEvent` / GazeOverlay） | — |
-| Worker 线程 | 解码 → 推理 → 映射 → 鼠标注入 | 每帧 `try/except`，单帧错误不崩溃 |
-| KeypointServer | `accept_loop` + 每客户端独立 `_serve` 线程 | JSON 解析异常静默跳过 |
-| AdbTunnel | 阻塞等待 USB 设备（`wait_for_device`） | 超时 / 中断可恢复 |
+| 线程           | 职责                                                   | 容错                               |
+| -------------- | ------------------------------------------------------ | ---------------------------------- |
+| 主线程         | Qt 事件循环（VideoWindow`paintEvent` / GazeOverlay） | —                                 |
+| Worker 线程    | 解码 → 推理 → 映射 → 鼠标注入                       | 每帧`try/except`，单帧错误不崩溃 |
+| KeypointServer | `accept_loop` + 每客户端独立 `_serve` 线程         | JSON 解析异常静默跳过              |
+| AdbTunnel      | 阻塞等待 USB 设备（`wait_for_device`）               | 超时 / 中断可恢复                  |
 
 ### 关键技术实现
 
@@ -219,7 +229,7 @@ SetProcessDPIAware()       →  System DPI Aware (Win7 fallback)
 
 #### 4. 编码安全（GBK CMD 兼容）
 
-> [!warning] 乱码根因
+> [!warning] ⚠️ 乱码根因
 > Python `print('写入→SetCursorPos')` 输出 UTF-8 3 字节（`→` = E2 86 92），外层 CMD 按 GBK(CP936) 双字节组合 → 产生乱拼中文（漩濊 / 浼斅欑）+ U+FFFD。
 
 三层最小化修复：
@@ -232,12 +242,12 @@ SetProcessDPIAware()       →  System DPI Aware (Win7 fallback)
 
 [video_window.py](file:///d:/手势控制电脑demo/pc/overlay/video_window.py)：
 
-| 措施 | 数值 | 解决问题 |
-|---|---|---|
-| 帧队列 | `deque(maxlen=1)` | 防积压（旧方案 50-80ms/帧 → 4 秒延迟） |
-| 渲染定时器 | 30ms | 避免渲染瓶颈 |
-| 解码策略 | 只解码最新帧 | 跳过积压帧 |
-| socket buffer | 64KB | 控制内存占用 |
+| 措施          | 数值                | 解决问题                                |
+| ------------- | ------------------- | --------------------------------------- |
+| 帧队列        | `deque(maxlen=1)` | 防积压（旧方案 50-80ms/帧 → 4 秒延迟） |
+| 渲染定时器    | 30ms                | 避免渲染瓶颈                            |
+| 解码策略      | 只解码最新帧        | 跳过积压帧                              |
+| socket buffer | 64KB                | 控制内存占用                            |
 
 #### 6. 动态平滑（EMA）
 
@@ -260,13 +270,13 @@ screen_y = ny * screen_h * abs_gain
 
 #### 5 种启动模式（默认 mode 2）
 
-| 模式 | 参数 | 用途 |
-|---|---|---|
-| 1 | `--source adb --headless` | USB 仅控制鼠标，无窗口 |
-| 2 | `--source adb --show-window` | **默认推荐**：USB + 视频/状态窗口 |
-| 3 | `--source webcam --headless` | 本机摄像头，无窗口 |
-| 4 | `--source webcam --show-window` | 本机摄像头 + 窗口 |
-| 5 | `--source adb --overlay --show-window` | 调试：USB + 蓝色光圈叠层 |
+| 模式 | 参数                                     | 用途                                    |
+| ---- | ---------------------------------------- | --------------------------------------- |
+| 1    | `--source adb --headless`              | USB 仅控制鼠标，无窗口                  |
+| 2    | `--source adb --show-window`           | **默认推荐**：USB + 视频/状态窗口 |
+| 3    | `--source webcam --headless`           | 本机摄像头，无窗口                      |
+| 4    | `--source webcam --show-window`        | 本机摄像头 + 窗口                       |
+| 5    | `--source adb --overlay --show-window` | 调试：USB + 蓝色光圈叠层                |
 
 #### 启动脚本预检
 
@@ -282,18 +292,18 @@ screen_y = ny * screen_h * abs_gain
 
 ### 技术难点与解决方案
 
-| 难点 | 根因 | 解决方案 | 验证方式 |
-|---|---|---|---|
-| CMD 乱码（U+FFFD + 乱拼中文） | Python UTF-8 输出 → CMD GBK 双字节错拼 | `backslashreplace` + ASCII 标签 + `PYTHONIOENCODING` 兜底 | `dev/_validate_encoding.py` 全通过 |
-| 光标↔光圈固定偏移 | Windows DPI 缩放（非 100%）坐标系不一致 | 进程启动时 `SetProcessDpiAwareness(2)` | `[DPI]` 日志 + 多缩放比实测 |
-| 光标跟踪 4 秒延迟 | VideoWindow 渲染 50-80ms/帧导致帧积压 | `deque(maxlen=1)` + 30ms timer + 只解码最新帧 | `[LAT] p50=30-60ms` |
-| USB 断连需手动干预 | 无自动重连机制 | 双端自动重连 + 1s 心跳超时检测 | 拔插 USB 实测 |
-| 手势误触 | 单帧判定不稳定 | 3 帧确认（~100ms）+ 滚动 60ms 节流 | 连续手势测试 |
-| 坐标系错位 | letterbox 缩放 + gain 放大叠加 | absolute 模式 1:1 铺满 + `abs_gain=1.0` | `[CURSOR] delta=(0,0)` |
-| 批处理窗口闪退 | `python -c` 分号在 CP936 解析失败 + `pause >nul` 被回车绕过 | `where python` + `python -V` 预检 + 强制双 ENTER | `dev/_test_crlf_v4.bat` → `dev/logs/_test_crlf_v4_run.log` |
-| 骨骼方向不对 | 手机镜像显示 vs PC 推理坐标 | `SkeletonOverlay` x 坐标翻转对齐 | `test_align.py` 13 项通过 |
-| 模型路径含中文 | MediaPipe 加载非 ASCII 路径失败 | `safe_model_path()` 复制到 `%TEMP%` 临时目录 | `[MODEL]` 日志 |
-| 单帧异常崩线程 | 外层 try/except 包整个 worker 循环 | 每帧独立 try/except | `[WORKER_ERR] streak=` 日志 |
+| 难点                          | 根因                                                            | 解决方案                                                      | 验证方式                                                        |
+| ----------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------- |
+| CMD 乱码（U+FFFD + 乱拼中文） | Python UTF-8 输出 → CMD GBK 双字节错拼                         | `backslashreplace` + ASCII 标签 + `PYTHONIOENCODING` 兜底 | `dev/_validate_encoding.py` 全通过                            |
+| 光标↔光圈固定偏移            | Windows DPI 缩放（非 100%）坐标系不一致                         | 进程启动时`SetProcessDpiAwareness(2)`                       | `[DPI]` 日志 + 多缩放比实测                                   |
+| 光标跟踪 4 秒延迟             | VideoWindow 渲染 50-80ms/帧导致帧积压                           | `deque(maxlen=1)` + 30ms timer + 只解码最新帧               | `[LAT] p50=30-60ms`                                           |
+| USB 断连需手动干预            | 无自动重连机制                                                  | 双端自动重连 + 1s 心跳超时检测                                | 拔插 USB 实测                                                   |
+| 手势误触                      | 单帧判定不稳定                                                  | 3 帧确认（~100ms）+ 滚动 60ms 节流                            | 连续手势测试                                                    |
+| 坐标系错位                    | letterbox 缩放 + gain 放大叠加                                  | absolute 模式 1:1 铺满 +`abs_gain=1.0`                      | `[CURSOR] delta=(0,0)`                                        |
+| 批处理窗口闪退                | `python -c` 分号在 CP936 解析失败 + `pause >nul` 被回车绕过 | `where python` + `python -V` 预检 + 强制双 ENTER          | `dev/_test_crlf_v4.bat` → `dev/logs/_test_crlf_v4_run.log` |
+| 骨骼方向不对                  | 手机镜像显示 vs PC 推理坐标                                     | `SkeletonOverlay` x 坐标翻转对齐                            | `test_align.py` 13 项通过                                     |
+| 模型路径含中文                | MediaPipe 加载非 ASCII 路径失败                                 | `safe_model_path()` 复制到 `%TEMP%` 临时目录              | `[MODEL]` 日志                                                |
+| 单帧异常崩线程                | 外层 try/except 包整个 worker 循环                              | 每帧独立 try/except                                           | `[WORKER_ERR] streak=` 日志                                   |
 
 ## 快速开始（PC 端，webcam 兜底模式）
 
@@ -334,23 +344,23 @@ python pc/overlay/smoke_test.py
 
 ### 常用命令行参数
 
-| 参数 | 说明 |
-|---|---|
-| `--source` | 视频源：`adb` / `webcam` / `video`（默认 `webcam`） |
-| `--serial` | adb 模式下指定设备序列号 |
-| `--video` | `--source video` 时指定视频文件路径 |
-| `--camera` | `--source webcam` 时指定摄像头索引（默认 0） |
-| `--mirror` | 水平镜像画面（默认关闭，前摄场景可启用） |
-| `--show-window` | 显示视频画面 + 骨骼网格窗口（调试用，与 `--headless` 互斥） |
-| `--headless` | 无窗口模式，仅运行解码 + 推理 + 鼠标控制 |
-| `--no-overlay` | 关闭圆环光标叠层 |
-| `--no-mouse` | 不注入鼠标事件（仅观察/采集指标） |
-| `--config-dir` | 配置目录（默认 `config/`） |
-| `--model` | MediaPipe 模型路径（默认 `pc/models/gesture_recognizer.task`） |
-| `--keypoint-port` | 关键点回传端口（默认 5100） |
-| `--stream-port` | 视频流端口（默认 27183） |
-| `--frames` | 限制处理帧数（0 表示不限） |
-| `--metrics-out` | 写入逐帧指标 CSV，用于稳定性/延迟/连续性测试 |
+| 参数                | 说明                                                            |
+| ------------------- | --------------------------------------------------------------- |
+| `--source`        | 视频源：`adb` / `webcam` / `video`（默认 `webcam`）     |
+| `--serial`        | adb 模式下指定设备序列号                                        |
+| `--video`         | `--source video` 时指定视频文件路径                           |
+| `--camera`        | `--source webcam` 时指定摄像头索引（默认 0）                  |
+| `--mirror`        | 水平镜像画面（默认关闭，前摄场景可启用）                        |
+| `--show-window`   | 显示视频画面 + 骨骼网格窗口（调试用，与`--headless` 互斥）    |
+| `--headless`      | 无窗口模式，仅运行解码 + 推理 + 鼠标控制                        |
+| `--no-overlay`    | 关闭圆环光标叠层                                                |
+| `--no-mouse`      | 不注入鼠标事件（仅观察/采集指标）                               |
+| `--config-dir`    | 配置目录（默认`config/`）                                     |
+| `--model`         | MediaPipe 模型路径（默认`pc/models/gesture_recognizer.task`） |
+| `--keypoint-port` | 关键点回传端口（默认 5100）                                     |
+| `--stream-port`   | 视频流端口（默认 27183）                                        |
+| `--frames`        | 限制处理帧数（0 表示不限）                                      |
+| `--metrics-out`   | 写入逐帧指标 CSV，用于稳定性/延迟/连续性测试                    |
 
 ## 配置
 
@@ -359,15 +369,15 @@ python pc/overlay/smoke_test.py
 
 ## 手势映射（默认 palm_finger 策略）
 
-| 手势 | 动作 |
-|---|---|
-| 🖐️ 手掌整体（掌心位置） | 移动光标 |
-| ☝️ 仅食指伸直 | 按住左键 |
-| 🖕 仅中指伸直 | 按住右键 |
-| ✊ 握拳（四指攥起） | 双击 |
-| 👍 拇指朝上 | 向上滚动 |
-| 👎 拇指朝下 | 向下滚动 |
-| 🖐️ 五指全部张开 | 释放所有按住的键（取消） |
+| 手势                      | 动作                     |
+| ------------------------- | ------------------------ |
+| 🖐️ 手掌整体（掌心位置） | 移动光标                 |
+| ☝️ 仅食指伸直           | 按住左键                 |
+| 🖕 仅中指伸直             | 按住右键                 |
+| ✊ 握拳（四指攥起）       | 双击                     |
+| 👍 拇指朝上               | 向上滚动                 |
+| 👎 拇指朝下               | 向下滚动                 |
+| 🖐️ 五指全部张开         | 释放所有按住的键（取消） |
 
 > 食指/中指为"按下-保持-释放"语义：保持手势时按键持续按住，只有张开手掌（或手离开画面）才释放。
 > 旧策略（模型分类驱动：Pointing_Up 移动 / 捏合点击 / Victory 右键）可通过 `config/gesture_map.json` 的 `control_strategy: "model_gesture"` 回退启用。
@@ -390,15 +400,15 @@ python pc/server/analyze_metrics.py metrics/run.csv
 
 ### 开发验证脚本（dev/）
 
-| 脚本 | 用途 |
-|---|---|
-| `dev/_validate_encoding.py` | 编码安全验证（GBK 兼容，0 残留中文常量） |
-| `dev/_validate_logo.py` | LOGO 加载验证（QPixmap 解析） |
-| `dev/_validate_no_watermark.py` | 验证水印移除 |
-| `dev/_lat_validate_v5.bat` | USB 延迟验证（mode 2） |
-| `dev/_lat_webcam_v6.bat` | Webcam 延迟验证（400 帧） |
-| `dev/_test_crlf_v4.bat` | 批处理 CRLF 解析测试 |
-| `dev/_run_bat_syntax_check.ps1` | 批处理语法检查 |
+| 脚本                              | 用途                                     |
+| --------------------------------- | ---------------------------------------- |
+| `dev/_validate_encoding.py`     | 编码安全验证（GBK 兼容，0 残留中文常量） |
+| `dev/_validate_logo.py`         | LOGO 加载验证（QPixmap 解析）            |
+| `dev/_validate_no_watermark.py` | 验证水印移除                             |
+| `dev/_lat_validate_v5.bat`      | USB 延迟验证（mode 2）                   |
+| `dev/_lat_webcam_v6.bat`        | Webcam 延迟验证（400 帧）                |
+| `dev/_test_crlf_v4.bat`         | 批处理 CRLF 解析测试                     |
+| `dev/_run_bat_syntax_check.ps1` | 批处理语法检查                           |
 
 ## 文档
 
