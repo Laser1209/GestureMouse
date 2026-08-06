@@ -25,7 +25,7 @@ Change the theme parent so the system ActionBar (which shows the app label and e
 </resources>
 ```
 
-- [ ] **Step 2: Build to verify**
+- [x] **Step 2: Build to verify**
 
 Run: `cd android-app && .\gradlew.bat assembleDebug`
 Expected: BUILD SUCCESSFUL. The app label bar no longer renders (the in-layout `title` TextView in `side_panel` still shows "手势控制鼠标").

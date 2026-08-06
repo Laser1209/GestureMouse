@@ -12,6 +12,7 @@ class KeypointServer:
         self._lock = threading.Lock()
         self._running = False
         self._on_command = None  # handler(dict) -> dict|None, 返回 ACK payload
+        self._on_client_connected = None  # () -> None, 手机刚连上时触发
         self._last_heartbeat_ts = 0.0
         self._client_connected = False
 
@@ -39,6 +40,10 @@ class KeypointServer:
         若返回 None, 不回 ack (使用默认 ack)。"""
         self._on_command = handler
 
+    def set_on_client_connected(self, handler):
+        """注册“手机刚连上”回调 (无参)。用于在连上时下发配置等。"""
+        self._on_client_connected = handler
+
     def _accept_loop(self):
         while self._running:
             try:
@@ -61,6 +66,12 @@ class KeypointServer:
                 self._client = conn
                 self._client_connected = True
                 self._last_heartbeat_ts = time.monotonic()
+            cb = self._on_client_connected
+            if cb is not None:
+                try:
+                    cb()
+                except Exception:  # noqa: BLE001
+                    pass
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
     def _serve(self, conn):

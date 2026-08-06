@@ -47,6 +47,12 @@ class KeypointClient(
     private val onResult: (List<KeypointResult>) -> Unit,
     private val onStatusChanged: ((String, Boolean) -> Unit)? = null,
 ) {
+    /**
+     * PC 端下发手机侧配置 (gesture_map.json 的 mobile 段)。
+     * 结构: {"type":"config","config":{ key:value, ... }}
+     */
+    var onConfigReceived: ((Map<String, Any?>) -> Unit)? = null
+
     private val running = AtomicBoolean(false)
     private var thread: Thread? = null
     private var socket: Socket? = null
@@ -217,6 +223,20 @@ class KeypointClient(
                 parseHand(o)?.let { results.add(it) }
             }
             onResult(results)
+            return
+        }
+        // PC 下发的手机侧配置
+        if (type == "config") {
+            val cfg = o.optJSONObject("config")
+            if (cfg != null) {
+                val map = HashMap<String, Any?>()
+                val it = cfg.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    map[k] = cfg.get(k)
+                }
+                onConfigReceived?.invoke(map)
+            }
         }
     }
 

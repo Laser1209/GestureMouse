@@ -307,6 +307,34 @@ def main():
     metrics = open_metrics(args.metrics_out)
     ks = KeypointServer(args.keypoint_port)
 
+    # ====== 手机侧配置 (gesture_map.json 的 mobile 段) 一次性提取, 用于连上时下发 ======
+    mobile_cfg = gmap_cfg.get("mobile") or {}
+
+    def push_mobile_config():
+        """把 phone 侧配置通过 keypoint 通道下发给手机 (type=config)。"""
+        payload = {
+            "type": "config",
+            "config": {
+                "width": mobile_cfg.get("width", 1280),
+                "height": mobile_cfg.get("height", 720),
+                "fps": mobile_cfg.get("fps", 30),
+                "bitrate": mobile_cfg.get("bitrate", 6_000_000),
+                "iframe_interval": mobile_cfg.get("iframe_interval", 1),
+                "camera_fps_min": mobile_cfg.get("camera_fps_min", 24),
+                "camera_fps_max": mobile_cfg.get("camera_fps_max", 30),
+                "camera_facing": mobile_cfg.get("camera_facing", "front"),
+                "focus_mode": mobile_cfg.get("focus_mode", "continuous"),
+                "exposure_compensation": mobile_cfg.get("exposure_compensation", 0),
+                "mirror": mobile_cfg.get("mirror", True),
+                "zoom": mobile_cfg.get("zoom", 1.0),
+            },
+        }
+        try:
+            ks.push(payload)
+            print("[CFG] pushed mobile config to phone")
+        except Exception as e:  # noqa: BLE001
+            print(f"[CFG] push failed: {e!r}")
+
     direction_lock = threading.Lock()
     direction_flipped = {"value": False}
     _cmd_throttle = {"pc_start_stream": 0.0}
@@ -380,6 +408,7 @@ def main():
         return None  # 默认 ack (ok=true)
 
     ks.set_command_handler(on_command)
+    ks.set_on_client_connected(push_mobile_config)
     ks.start()
     state = CursorState()
     # 在 worker 开始之前对齐一次 state 到真实鼠标位置:

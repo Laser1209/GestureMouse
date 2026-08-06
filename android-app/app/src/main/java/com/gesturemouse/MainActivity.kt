@@ -238,7 +238,9 @@ class MainActivity : AppCompatActivity() {
         updateRunningUi(true)
 
         // 以设备摄像头实际支持的 16:9 尺寸为基准
-        val (camW, camH) = Camera2Streamer.queryBest16to9Size(this, appConfig.width)
+        val (camW, camH) = Camera2Streamer.queryBest16to9Size(
+            this, appConfig.width, appConfig.cameraFacing == "back",
+        )
         actualWidth = camW
         actualHeight = camH
         Log.i(tag, "设备 16:9 尺寸: ${camW}x${camH}")
@@ -273,6 +275,10 @@ class MainActivity : AppCompatActivity() {
             previewHeight = actualHeight,
             fpsMin = appConfig.cameraFpsMin,
             fpsMax = appConfig.cameraFpsMax,
+            useFrontCamera = appConfig.cameraFacing != "back",
+            focusMode = appConfig.focusMode,
+            exposureCompensation = appConfig.exposureCompensation,
+            zoom = appConfig.zoom,
             onStatus = { msg -> runOnUiThread { statusView.text = msg } },
             onOpened = { sensorOrientation, isFront ->
                 rotationDeg = computeHeaderRotation(sensorOrientation, isFront)
@@ -329,6 +335,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
         kp = KeypointClient(::onResult, ::onStatus)
+        kp.onConfigReceived = { raw ->
+            runOnUiThread { setStatus("已同步PC配置，重启后生效") }
+            // 把 PC 下发的 key/value 直接写入配置文件 (AppConfig.load 启动时读取)
+            try {
+                val lines = raw.map { (k, v) -> "$k=$v" }
+                val file = java.io.File(filesDir, AppConfig.FILE_NAME)
+                file.parentFile?.mkdirs()
+                file.writeText(lines.joinToString("\n"))
+            } catch (_: Exception) {
+            }
+        }
         kp.start()
         keypointClient = kp
     }
@@ -404,8 +421,10 @@ class MainActivity : AppCompatActivity() {
 
         matrix.postScale(texScaleX, texScaleY)
         matrix.postTranslate(dx, dy)
-        // 前置摄像头水平镜像 (绕 view 中心)
-        matrix.postScale(-1f, 1f, viewWidth / 2f, viewHeight / 2f)
+        // 水平镜像 (绕 view 中心); 由配置控制 (back 摄像头可关闭镜像)
+        if (appConfig.mirror) {
+            matrix.postScale(-1f, 1f, viewWidth / 2f, viewHeight / 2f)
+        }
 
         if (updateCount % 3 == 0) {
             dumpDebug("buildTransform view=${viewWidth.toInt()}x${viewHeight.toInt()} " +

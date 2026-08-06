@@ -1,0 +1,10 @@
+allprojects {
+    afterEvaluate { proj ->
+        proj.tasks.matching { it.name == 'testDebugUnitTest' }.configureEach { t ->
+            t.doFirst {
+                println('=== CLASSPATH for ' + name + ' ===')
+                classpath.asPath.split(';').each { println('CP: ' + it) }
+            }
+        }
+    }
+}

@@ -98,5 +98,19 @@
     "gamma_max": 1.0,
     "clahe_clip": 2.0,
     "clahe_tile": 8
+  },
+  "mobile": {
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "bitrate": 6000000,
+    "iframe_interval": 1,
+    "camera_fps_min": 24,
+    "camera_fps_max": 30,
+    "camera_facing": "front",
+    "focus_mode": "continuous",
+    "exposure_compensation": 0,
+    "mirror": true,
+    "zoom": 1.0
   }
 }

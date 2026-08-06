@@ -27,6 +27,10 @@ class Camera2Streamer(
     private val previewHeight: Int = 720,
     private val fpsMin: Int = 24,
     private val fpsMax: Int = 30,
+    private val useFrontCamera: Boolean = true,
+    private val focusMode: String = "continuous",
+    private val exposureCompensation: Int = 0,
+    private val zoom: Float = 1.0f,
     private val onStatus: (String) -> Unit,
     private val onOpened: (sensorOrientation: Int, isFront: Boolean) -> Unit,
     imageReader: ImageReader? = null,
@@ -34,6 +38,7 @@ class Camera2Streamer(
     private val _imageReader: ImageReader? = imageReader
     private var cameraDevice: CameraDevice? = null
     private var session: CameraCaptureSession? = null
+    private var characteristics: CameraCharacteristics? = null
     private val handlerThread = HandlerThread("camera").apply { start() }
     private val handler = Handler(handlerThread.looper)
 
@@ -45,12 +50,17 @@ class Camera2Streamer(
          * 查询前置摄像头支持的 16:9 输出尺寸，返回最接近 targetMax 的尺寸。
          * 在创建编码器之前调用，以设备实际能力为基准。
          */
-        fun queryBest16to9Size(context: Context, targetMax: Int = 1280): Pair<Int, Int> {
+        fun queryBest16to9Size(
+            context: Context,
+            targetMax: Int = 1280,
+            useFrontCamera: Boolean = true,
+        ): Pair<Int, Int> {
             val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT
+            else CameraCharacteristics.LENS_FACING_BACK
             val id = manager.cameraIdList.firstOrNull {
                 manager.getCameraCharacteristics(it)
-                    .get(CameraCharacteristics.LENS_FACING) ==
-                    CameraCharacteristics.LENS_FACING_FRONT
+                    .get(CameraCharacteristics.LENS_FACING) == facing
             } ?: manager.cameraIdList.firstOrNull() ?: return 1280 to 720
 
             val characteristics = manager.getCameraCharacteristics(id)
@@ -92,15 +102,18 @@ class Camera2Streamer(
 
     fun start() {
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT
+        else CameraCharacteristics.LENS_FACING_BACK
         val id = manager.cameraIdList.firstOrNull {
             manager.getCameraCharacteristics(it)
-                .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+                .get(CameraCharacteristics.LENS_FACING) == facing
         } ?: manager.cameraIdList.firstOrNull()
         if (id == null) {
             onStatus("未找到摄像头")
             return
         }
         val characteristics = manager.getCameraCharacteristics(id)
+        this.characteristics = characteristics
         isFront = characteristics.get(CameraCharacteristics.LENS_FACING) ==
             CameraCharacteristics.LENS_FACING_FRONT
         val sensorOrientation =
@@ -195,18 +208,45 @@ class Camera2Streamer(
                                 CaptureRequest.CONTROL_MODE,
                                 CameraMetadata.CONTROL_MODE_AUTO,
                             )
-                            set(
-                                CaptureRequest.CONTROL_AF_MODE,
-                                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO,
-                            )
+                            val af = when (focusMode) {
+                                "fixed" -> CaptureRequest.CONTROL_AF_MODE_OFF
+                                else -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+                            }
+                            set(CaptureRequest.CONTROL_AF_MODE, af)
                             set(
                                 CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
                                 Range(fpsMin, fpsMax),
                             )
-                            cropRegion?.let { region ->
-                                set(CaptureRequest.SCALER_CROP_REGION, region)
-                                Log.d(TAG, "SCALER_CROP_REGION: " +
-                                    "${region.width()}x${region.height()}")
+                            if (exposureCompensation != 0) {
+                                val range = characteristics
+                                    ?.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+                                if (range != null) {
+                                    val clamped =
+                                        exposureCompensation.coerceIn(range.lower, range.upper)
+                                    set(
+                                        CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
+                                        clamped,
+                                    )
+                                }
+                            }
+                            // 数字变焦: zoom>1 时把裁切区域按中心缩小
+                            val activeArray = characteristics
+                                ?.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+                            if (zoom > 1.0f && activeArray != null) {
+                                val w = (activeArray.width() / zoom).toInt()
+                                val h = (activeArray.height() / zoom).toInt()
+                                val left = activeArray.left + (activeArray.width() - w) / 2
+                                val top = activeArray.top + (activeArray.height() - h) / 2
+                                set(
+                                    CaptureRequest.SCALER_CROP_REGION,
+                                    Rect(left, top, left + w, top + h),
+                                )
+                            } else {
+                                cropRegion?.let { region ->
+                                    set(CaptureRequest.SCALER_CROP_REGION, region)
+                                    Log.d(TAG, "SCALER_CROP_REGION: " +
+                                        "${region.width()}x${region.height()}")
+                                }
                             }
                         }
                     captureSession.setRepeatingRequest(request.build(), null, handler)
