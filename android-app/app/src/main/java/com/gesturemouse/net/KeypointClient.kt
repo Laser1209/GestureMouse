@@ -94,7 +94,7 @@ class KeypointClient(
                 put("type", "command")
                 put("id", id)
                 put("action", action)
-                for ((k, v) in params) putOrAdd(k, v)
+                for ((k, v) in params) put(k, v)
             }
             try {
                 val result = java.util.concurrent.CompletableFuture<CommandResult>()
@@ -155,7 +155,7 @@ class KeypointClient(
                                 put("type", "heartbeat")
                                 put("id", nextId.incrementAndGet())
                                 put("ts", now)
-                                for ((k, v) in _phoneStatus) putOrAdd(k, v)
+                                for ((k, v) in _phoneStatus) put(k, v)
                             }
                             try {
                                 writer.write(hb.toString() + "\n")
@@ -280,5 +280,4 @@ private class JSONBuilder(val o: JSONObject) {
             else -> o.put(key, value.toString())
         }
     }
-    fun putOrAdd(key: String, value: Any?) = put(key, value)
 }
