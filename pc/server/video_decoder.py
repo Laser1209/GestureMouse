@@ -122,28 +122,43 @@ class H264SocketSource(VideoSource):
         self._t0 = time.monotonic()
         return self
 
+    def _more_pending(self):
+        """sock 是否还有立刻可读的字节 (非阻塞). 用于主动丢帧判定."""
+        try:
+            import select
+            r, _, _ = select.select([self._sock], [], [], 0)
+            return bool(r)
+        except Exception:
+            return False
+
     def read(self):
         f = self._file
+        last_frame = None
         while True:
             try:
                 head = f.read(8)
             except socket.timeout:
-                return False, None, 0.0
+                break
             if not head or len(head) < 8:
-                return False, None, 0.0
+                break
             pts_ms, n = struct.unpack(">II", head)
             data = f.read(n)
             if len(data) != n:
-                return False, None, 0.0
+                break
             frames = self._ctx.decode(self._av.Packet(data))
-            if not frames:
-                continue
-            # 低延迟 5: 一次解出多帧时只保留最后一帧 (最新画面), 前面的都丢,
-            # 彻底避免解码器内部帧缓冲造成的 2-3 帧累积延迟
-            frame = frames[-1]
-            img = frame.to_ndarray(format="bgr24")
-            ts = (time.monotonic() - self._t0) * 1000.0
-            return True, img, ts
+            if frames:
+                # 每解析出一帧就覆盖, 循环结束后 last_frame 即最新画面
+                last_frame = frames[-1]
+            # 主动丢帧: 只要 socket 还有立刻可读的数据(积压/发帧快于处理),
+            # 就继续读更新的包, 丢弃旧帧, 只保留返回最新一帧.
+            # 否则 socket 缓冲会一直堆旧帧, read() 永远返回 N 秒前的画面 → 端到端延迟递增到 4s+
+            if not self._more_pending():
+                break
+        if last_frame is None:
+            return False, None, 0.0
+        img = last_frame.to_ndarray(format="bgr24")
+        ts = (time.monotonic() - self._t0) * 1000.0
+        return True, img, ts
 
     def stop(self):
         if getattr(self, "_ctx", None) is not None:
