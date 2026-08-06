@@ -299,8 +299,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 skeletonOverlay.setResult(null, null, "", 0f, false, handIndex = 0)
                 skeletonOverlay.setResult(null, null, "", 0f, false, handIndex = 1)
-                for ((i, r: KeypointResult) in results.withIndex()) {
-                    if (i > 1) break
+                results.take(2).forEachIndexed { i, r ->
                     skeletonOverlay.setResult(r.lx, r.ly, r.gesture, r.conf, r.present, handIndex = i)
                 }
             }

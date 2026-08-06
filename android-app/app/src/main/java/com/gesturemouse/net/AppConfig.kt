@@ -102,17 +102,5 @@ data class AppConfig(
                 def
             }
         }
-
-        /** Write a config map (from the PC push) to the config file. Pure-JVM except file IO. */
-        fun saveFromMap(context: Context, cfg: AppConfig): Boolean {
-            return try {
-                val file = File(context.filesDir, FILE_NAME)
-                file.parentFile?.mkdirs()
-                file.writeText(toLines(cfg).joinToString("\n"))
-                true
-            } catch (_: Exception) {
-                false
-            }
-        }
     }
 }

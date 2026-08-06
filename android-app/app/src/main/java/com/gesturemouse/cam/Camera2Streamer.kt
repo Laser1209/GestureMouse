@@ -46,6 +46,16 @@ class Camera2Streamer(
         private const val TAG = "GestureMouse"
         private const val TARGET_RATIO = 16f / 9f
 
+        /** 优先返回指定朝向的摄像头 id, 找不到任何朝向时退回第一颗摄像头。 */
+        private fun findCameraId(manager: CameraManager, useFrontCamera: Boolean): String? {
+            val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT
+            else CameraCharacteristics.LENS_FACING_BACK
+            return manager.cameraIdList.firstOrNull {
+                manager.getCameraCharacteristics(it)
+                    .get(CameraCharacteristics.LENS_FACING) == facing
+            } ?: manager.cameraIdList.firstOrNull()
+        }
+
         /**
          * 查询前置摄像头支持的 16:9 输出尺寸，返回最接近 targetMax 的尺寸。
          * 在创建编码器之前调用，以设备实际能力为基准。
@@ -56,12 +66,7 @@ class Camera2Streamer(
             useFrontCamera: Boolean = true,
         ): Pair<Int, Int> {
             val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT
-            else CameraCharacteristics.LENS_FACING_BACK
-            val id = manager.cameraIdList.firstOrNull {
-                manager.getCameraCharacteristics(it)
-                    .get(CameraCharacteristics.LENS_FACING) == facing
-            } ?: manager.cameraIdList.firstOrNull() ?: return 1280 to 720
+            val id = findCameraId(manager, useFrontCamera) ?: return 1280 to 720
 
             val characteristics = manager.getCameraCharacteristics(id)
             val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -102,12 +107,7 @@ class Camera2Streamer(
 
     fun start() {
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val facing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT
-        else CameraCharacteristics.LENS_FACING_BACK
-        val id = manager.cameraIdList.firstOrNull {
-            manager.getCameraCharacteristics(it)
-                .get(CameraCharacteristics.LENS_FACING) == facing
-        } ?: manager.cameraIdList.firstOrNull()
+        val id = findCameraId(manager, useFrontCamera)
         if (id == null) {
             onStatus("未找到摄像头")
             return

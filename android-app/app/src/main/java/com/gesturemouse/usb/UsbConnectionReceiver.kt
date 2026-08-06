@@ -31,16 +31,7 @@ class UsbConnectionReceiver : BroadcastReceiver() {
             ACTION_USB_STATE -> {
                 val extras = intent.extras
                 // UsbManager.USB_CONNECTED 是 hide API, 用字符串键名保底
-                val keyA = EXTRA_USB_CONNECTED
-                val keyB = "connected"
-                val connected =
-                    extras?.let {
-                        when {
-                            it.containsKey(keyA) -> it.getBoolean(keyA, false)
-                            it.containsKey(keyB) -> it.getBoolean(keyB, false)
-                            else -> false
-                        }
-                    } == true
+                val connected = extras?.getBoolean(EXTRA_USB_CONNECTED, false) == true
                 Log.d(TAG, "[USB] USB_STATE connected=$connected keys=${extras?.keySet()?.toList()}")
                 if (connected) listener?.onUsbConnected() else listener?.onUsbDisconnected()
             }
