@@ -37,6 +37,7 @@
 │       │   │   └── HandTracker.kt
 │       │   ├── net/                          # 配置 + 关键点客户端
 │       │   │   ├── Config.kt
+│       │   │   ├── AppConfig.kt
 │       │   │   └── KeypointClient.kt
 │       │   ├── overlay/SkeletonOverlay.kt    # 21 点骨骼渲染
 │       │   ├── tunnel/StreamServer.kt        # 视频流 TCP 服务
@@ -50,11 +51,14 @@
 │   │   ├── adb_tunnel.py        # ADB reverse 端口映射
 │   │   ├── video_decoder.py     # PyAV 解码 (adb/webcam/video 多源)
 │   │   ├── hand_tracker.py      # MediaPipe 21 关键点封装
-│   │   ├── gesture_mapper.py    # 手势→动作映射 (palm_finger 策略)
+│   │   ├── gesture_mapper.py    # 手势→动作映射 (fingertip 策略)
 │   │   ├── dual_hand_mapper.py  # 双手模式映射
 │   │   ├── quad_map.py          # 四边形控制区域双线性映射 (纯数学)
 │   │   ├── mouse_controller.py  # pynput + Win32 鼠标注入
-│   │   ├── keypoint_server.py   # 关键点回传 + 命令服务 (port 5100)
+│   │   ├── keypoint_server.py   # 关键点回传 + 命令服务 (port 15101)
+│   │   ├── frame_enhance.py     # 夜间视觉增强 (gamma + CLAHE)
+│   │   ├── gesture_voter.py     # 滑动窗口手势投票 (防抖)
+│   │   ├── ml_classifier.py     # ML 几何手势分类器
 │   │   ├── gui.py               # Qt 入口辅助
 │   │   ├── selftest.py          # 样例图片自检
 │   │   ├── test_mapper.py       # 单元测试 (映射 / 连续性 / 防抖 / 吸附)
@@ -83,6 +87,7 @@
 │   ├── REVISION_GUIDE.md        # 版本控制与回退指南
 │   ├── gesture_optimization_report.md      # 手势优化报告
 │   ├── 手势控制电脑开源调研与落地分析.md     # 开源调研与可行性
+│   ├── 拍照指南.md                # 手势动作训练图拍摄指南
 │   └── superpowers/plans/       # 功能实现计划 (2026-08-07-*.md)
 ├── crash_traceback.log          # 崩溃日志 (全局异常钩子写入, 诊断用)
 ├── metrics/                     # 性能指标采集
@@ -137,7 +142,7 @@
 | 鼠标注入 | pynput (`>=1.7`) + Win32 `SetCursorPos`   | 移动 / 点击 / 滚动 / 拖拽                     |
 | 图像处理 | OpenCV (`>=4.9`) + NumPy (`>=1.24`)       | 格式转换 / 矩阵运算                           |
 
-**Android 端（Kotlin, minSdk 24+）**
+**Android 端（Kotlin, minSdk 26+）**
 
 | 组件       | API                               | 用途                     |
 | ---------- | --------------------------------- | ------------------------ |
@@ -152,7 +157,7 @@
 | 通道          | 端口      | 方向              | 协议                        |
 | ------------- | --------- | ----------------- | --------------------------- |
 | 视频流        | tcp:27183 | 手机 → PC        | H.264 裸流 (Socket 长连接)  |
-| 关键点 / 命令 | tcp:5100  | PC ↔ 手机 (双向) | JSON 行协议 + ACK + 1s 心跳 |
+| 关键点 / 命令 | tcp:15101 | PC ↔ 手机 (双向) | JSON 行协议 + ACK + 1s 心跳 |
 
 > [!tip] 💡 低延迟优化
 > 控制链路启用 `TCP_NODELAY`（关闭 Nagle），socket buffer 设为 16KB，确保心跳 / 命令小包立即到达。
@@ -165,21 +170,21 @@
 ┌─────────────────────── Android Phone (USB) ────────────────────────┐
 │  Camera2 → MediaCodec H.264 ──► Socket :27183 ──► ADB reverse ──►  │
 │                                          ▲                          │
-│  SkeletonOverlay ◄── KeypointClient ◄───┘  (JSON 21 pts :5100)     │
+│  SkeletonOverlay ◄── KeypointClient ◄───┘  (JSON 21 pts :15101)     │
 │  UsbConnectionReceiver → 触发 pc_start_stream                       │
 └────────────────────────────────────────────────────────────────────-┘
                                 ▲ ▼ USB
 ┌─────────────────────────── PC (Windows) ───────────────────────────-┐
-│  AdbTunnel (reverse tcp:27183 + tcp:5100)                           │
+│  AdbTunnel (reverse tcp:27183 + tcp:15101)                           │
 │       │                                                             │
 │       ▼                                                             │
 │  VideoDecoder (PyAV) → HandTracker (MediaPipe 21 pts)              │
 │       │                                                             │
 │       ▼                                                             │
-│  GestureMapper (palm_finger + 四边形吸附) → MouseController (pynput+Win32) │
+│  GestureMapper (fingertip + 四边形吸附) → MouseController (pynput+Win32) │
 │       │                                                             │
 │       ▼                                                             │
-│  KeypointServer :5100 (JSON + ACK + 心跳)                          │
+│  KeypointServer :15101 (JSON + ACK + 心跳)                          │
 │       │                                                             │
 │       ▼                                                             │
 │  VideoWindow (PyQt6, deque maxlen=1, 30ms timer)                   │
@@ -197,14 +202,14 @@
 
 ### 关键技术实现
 
-#### 1. 手势映射（palm_finger 策略）
+#### 1. 手势映射（fingertip 策略）
 
 [gesture_mapper.py](file:///d:/手势控制电脑demo/pc/server/gesture_mapper.py) 实现基于关节几何的判定，不依赖模型分类：
 
-- **指尖伸直判定**：MCP-PIP-DIP 三点夹角 > 135° = 伸直（与 Android 端 `GestureClassifier.kt` 阈值对齐）
-- **拇指独立判定**：角度 > 130° 或 拇指尖到食指根归一化距离 > 0.35
-- **3 帧确认（~100ms）**：弯曲动作需连续 3 帧稳定才触发，防误触
-- **滚动 60ms 节流**：最高 ~16 次/秒，避免过快
+- **指尖伸直判定**：MCP-PIP-DIP 三点夹角 > 125° = 伸直（与 Android 端 `GestureClassifier.kt` 阈值对齐）
+- **拇指独立判定**：角度 > 155° 且 拇指尖到食指根归一化距离 > 0.35（两者同时满足）
+- **3 帧确认（~100ms）**：弯曲/捏合动作需连续 3 帧稳定才触发，防误触
+- **单指弯曲控制**：无名指弯曲 → 持续向下滚动、小拇指弯曲 → 持续向上滚动（60ms 节流，最高 ~16 次/秒）；中指弯曲 → 单击右键
 - **安全释放**：张开手掌或手离开画面 → 强制释放所有按住的键
 
 #### 2. USB ADB reverse 双通道
@@ -212,7 +217,7 @@
 [adb_tunnel.py](file:///d:/手势控制电脑demo/pc/server/adb_tunnel.py) + [keypoint_server.py](file:///d:/手势控制电脑demo/pc/server/keypoint_server.py)：
 
 - **视频流**：`adb reverse tcp:27183 tcp:27183`（手机 → PC 单向推送 H.264 裸流）
-- **控制链路**：`adb reverse tcp:5100 tcp:5100`（双向 JSON 行协议）
+- **控制链路**：`adb reverse tcp:15101 tcp:15101`（双向 JSON 行协议）
 - **命令集**：`pc_start_stream` / `pc_status_query` / `pc_status_ack` / `pc_stop_stream`
 - **心跳**：每 1 秒发送，超时检测连接断开 → 双端自动重连
 - **ACK 确认 + 重试**：命令送达由 handler 返回 ack payload 回传手机
@@ -257,15 +262,18 @@ SetProcessDPIAware()       →  System DPI Aware (Win7 fallback)
 
 [gesture_mapper.py](file:///d:/手势控制电脑demo/pc/server/gesture_mapper.py) 自适应 EMA：
 
-- **快速移动**：`alpha=0.92`（几乎只看最新坐标，跟手）
-- **慢速移动**：`alpha=0.75`（历史权重，防抖）
-- **速度阈值**：`0.01`（轻微移动立刻切快速模式，不积累 2-3 帧历史拖影）
+- **快速移动**：`alpha=0.85`（几乎只看最新坐标，跟手）
+- **慢速移动**：`alpha=0.35`（历史权重，防抖）
+- **速度阈值**：`0.03`（低于此判为慢速，进入防抖模式）
 
 #### 7. 坐标映射（absolute 模式）
 
 ```
-screen_x = nx * screen_w * abs_gain    # abs_gain 默认 1.0 = 1:1 铺满
-screen_y = ny * screen_h * abs_gain
+screen_x = nx * screen_w          # 1:1 铺满全屏
+screen_y = ny * screen_h
+# 可选 abs_gain (>1): 以屏幕中心为锚放大 (config 实际 1.8)
+x = screen_w/2 + (x - screen_w/2) * abs_gain
+y = screen_h/2 + (y - screen_h/2) * abs_gain
 ```
 
 避免多重坐标变换（letterbox 缩放 + gain 放大）叠加产生不可预测偏移。
@@ -276,9 +284,9 @@ screen_y = ny * screen_h * abs_gain
 
 [quad_map.py](file:///d:/手势控制电脑demo/pc/server/quad_map.py) 用双线性反解（Newton 迭代）把手在用户自定义四边形内的归一化坐标映射到全屏。4 个锚点（TL/TR/BR/BL）在视频窗口内校准，[gesture_mapper.py](file:///d:/手势控制电脑demo/pc/server/gesture_mapper.py) 内核对齐后启用：
 
-| 子特性 | 配置键 | 默认 | 作用 |
+| 子特性 | 配置键 | 当前 config | 作用 |
 | ------ | ------ | ---- | ---- |
-| 四边形控制区 | `quad_enabled` | false | 手只在四边形内活动，映射到全屏，操控更舒适 |
+| 四边形控制区 | `quad_enabled` | true | 手只在四边形内活动，映射到全屏，操控更舒适 |
 | 死区防抖 | `dead_zone` | 0.004 | 手位移小于阈值时光标不动，抑制微抖 |
 | 磁铁网格 | `magnet_enabled` / `magnet_grid_px` | false / 4 | 光标吸附到最近网格，稳定点选 |
 | 停留自动点击 | `dwell_enabled` / `dwell_ms` / `lock_radius_px` | true / 600 / 18 | 光标锁圈内停留 0.6s 自动左键 |
@@ -335,7 +343,7 @@ PC 连接时把 `gesture_map.json` 的 `mobile` 段（分辨率 / 帧率 / 码�
 | 光标跟踪 4 秒延迟             | VideoWindow 渲染 50-80ms/帧导致帧积压                           | `deque(maxlen=1)` + 30ms timer + 只解码最新帧               | `[LAT] p50=30-60ms`                                           |
 | USB 断连需手动干预            | 无自动重连机制                                                  | 双端自动重连 + 1s 心跳超时检测                                | 拔插 USB 实测                                                   |
 | 手势误触                      | 单帧判定不稳定                                                  | 3 帧确认（~100ms）+ 滚动 60ms 节流                            | 连续手势测试                                                    |
-| 坐标系错位                    | letterbox 缩放 + gain 放大叠加                                  | absolute 模式 1:1 铺满 +`abs_gain=1.0`                      | `[CURSOR] delta=(0,0)`                                        |
+| 坐标系错位                    | letterbox 缩放 + gain 放大叠加                                  | absolute 模式 1:1 铺满 + 中心锚定 `abs_gain`                | `[CURSOR] delta=(0,0)`                                        |
 | 批处理窗口闪退                | `python -c` 分号在 CP936 解析失败 + `pause >nul` 被回车绕过 | `where python` + `python -V` 预检 + 强制双 ENTER          | `dev/_test_crlf_v4.bat` → `dev/logs/_test_crlf_v4_run.log` |
 | 骨骼方向不对                  | 手机镜像显示 vs PC 推理坐标                                     | `SkeletonOverlay` x 坐标翻转对齐                            | `test_align.py` 13 项通过                                     |
 | 模型路径含中文                | MediaPipe 加载非 ASCII 路径失败                                 | `safe_model_path()` 复制到 `%TEMP%` 临时目录              | `[MODEL]` 日志                                                |
@@ -393,11 +401,11 @@ python pc/overlay/smoke_test.py
 | `--mirror`        | 水平镜像画面（默认关闭，前摄场景可启用）                        |
 | `--show-window`   | 显示视频画面 + 骨骼网格窗口（调试用，与`--headless` 互斥）    |
 | `--headless`      | 无窗口模式，仅运行解码 + 推理 + 鼠标控制                        |
-| `--no-overlay`    | 关闭圆环光标叠层                                                |
+| `--overlay`       | 开启蓝色圆环光标叠层（默认关闭，调试定位用）                    |
 | `--no-mouse`      | 不注入鼠标事件（仅观察/采集指标）                               |
 | `--config-dir`    | 配置目录（默认`config/`）                                     |
 | `--model`         | MediaPipe 模型路径（默认`pc/models/gesture_recognizer.task`） |
-| `--keypoint-port` | 关键点回传端口（默认 5100）                                     |
+| `--keypoint-port` | 关键点回传端口（默认 15101）                                     |
 | `--stream-port`   | 视频流端口（默认 27183）                                        |
 | `--frames`        | 限制处理帧数（0 表示不限）                                      |
 | `--metrics-out`   | 写入逐帧指标 CSV，用于稳定性/延迟/连续性测试                    |
@@ -410,16 +418,20 @@ python pc/overlay/smoke_test.py
   - `mobile`：PC 下发到手机的推流参数（分辨率 / 帧率 / 码率 / 摄像头参数）
 - [config/overlay.json](file:///d:/手势控制电脑demo/config/overlay.json)：圆环、涟漪、注视轨迹拖尾的颜色/粗细/消散速度等参数，运行时实时生效
 
-## 手势映射（默认 palm_finger 策略）
+## 手势映射（默认 fingertip 策略）
 
-| 手势                      | 动作                     |
-| ------------------------- | ------------------------ |
-| 🖐️ 手掌整体（掌心位置） | 移动光标                 |
-| 🤏 拇指+食指捏合         | 按住左键（拖动）         |
-| ☝️ 中指弯曲             | 单击右键                 |
-| 👍 拇指朝上               | 向上滚动                 |
-| 👎 拇指朝下               | 向下滚动                 |
-| 🖐️ 五指全部张开         | 释放所有按住的键（取消） |
+默认跟踪点 `control_point=4`（拇指尖），实际生效控制方式如下：
+
+| 手势                            | 动作                   |
+| ------------------------------- | ---------------------- |
+| ☝️ 拇指（跟踪点 KP4）移动      | 移动光标               |
+| 🤏 食指+中指 捏合              | 按住左键（拖动）       |
+| 🤏 中指+无名指 捏合            | 单击右键               |
+| 🙆 中指弯曲                     | 单击右键               |
+| 💍 无名指弯曲                   | 持续向下滚动           |
+| 🤙 小拇指弯曲                   | 持续向上滚动           |
+| 🏠 光标停留（dwell_ms）        | 自动单击左键           |
+| 🖐️ 五指全部张开               | 释放所有按住的键（取消） |
 
 > 捏合为"按下-保持-释放"语义：保持捏合即持续按住左键拖动，只有张开手掌（或手离开画面）才释放。
 > 旧策略（食指独伸左键 / 中指独伸右键 / 握拳双击）可通过 `config/gesture_map.json` 的 `control_strategy: "model_gesture"` 回退启用。
@@ -437,7 +449,7 @@ python pc/server/test_quad_map.py
 python pc/server/test_align.py
 
 # 实机指标采集（生成 CSV）
-python pc/server/main.py --source adb --serial <SERIAL> --no-overlay --no-mouse --metrics-out metrics/run.csv
+python pc/server/main.py --source adb --serial <SERIAL> --no-mouse --metrics-out metrics/run.csv
 
 # 指标分析（FPS / 延迟 P50 P95 / 连续性 / 动作统计）
 python pc/server/analyze_metrics.py metrics/run.csv
